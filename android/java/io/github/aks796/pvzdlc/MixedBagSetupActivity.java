@@ -1,0 +1,204 @@
+package io.github.aks796.pvzdlc;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.res.AssetManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/* Mixed Bag launcher: the user supplies the already-patched 32-bit game executable and Mixed Bag's main.pak.
+ * No DLC Edition Enigma extraction or DLC xdelta application is performed here. */
+public class MixedBagSetupActivity extends Activity {
+    private static final int PICK_EXE = 1, PICK_PAK = 2;
+    private TextView text;
+    private ProgressBar bar;
+    private Button pick;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(Color.BLACK);
+        box.setPadding(48, 32, 48, 32);
+
+        text = new TextView(this);
+        text.setTextColor(Color.WHITE);
+        text.setTextSize(18);
+        text.setGravity(Gravity.CENTER);
+
+        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        bar.setVisibility(View.GONE);
+
+        pick = new Button(this);
+        pick.setText("Choose Mixed Bag EXE");
+        pick.setOnClickListener(v -> choose(PICK_EXE));
+
+        box.addView(text, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = 28;
+        box.addView(bar, lp);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = 28;
+        box.addView(pick, bp);
+        setContentView(box);
+
+        text.setText("Preparing Plants vs. Zombies: Mixed Bag…");
+        new Thread(() -> {
+            String err = copyPictures();
+            runOnUiThread(() -> {
+                if (err != null) show(err, false);
+                else if (gameReady()) startGame();
+                else show(INSTRUCTIONS, true);
+            });
+        }).start();
+    }
+
+    private static final String INSTRUCTIONS =
+            "Select your already-patched Plants vs. Zombies: Mixed Bag executable first, then select the main.pak file " +
+            "from the Mixed Bag package. The app copies both into its private game folder. The original game files " +
+            "must be obtained separately; this app does not include them.";
+
+    private File gameDir() {
+        File d = getExternalFilesDir(null);
+        return d != null ? d : getFilesDir();
+    }
+
+    private boolean gameReady() {
+        File d = gameDir();
+        File exe = new File(d, "dlc_game.exe");
+        File pak = new File(d, "main.pak");
+        return exe.isFile() && exe.length() > 4096 && pak.isFile() && pak.length() > 0;
+    }
+
+    private void show(String message, boolean canPick) {
+        text.setText(message);
+        bar.setVisibility(View.GONE);
+        pick.setVisibility(canPick ? View.VISIBLE : View.GONE);
+    }
+
+    private void startGame() {
+        startActivity(new Intent(this, GameActivity.class));
+        finish();
+    }
+
+    private void choose(int request) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, request);
+    }
+
+    private String copyOut(Uri uri, File destination) {
+        File temp = new File(destination.getPath() + ".part");
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             OutputStream out = new FileOutputStream(temp)) {
+            if (in == null) return "The selected file couldn't be opened.";
+            byte[] buf = new byte[1 << 20];
+            long done = 0;
+            for (int n; (n = in.read(buf)) > 0;) {
+                out.write(buf, 0, n);
+                done += n;
+                final int progress = (int)Math.min(1000, done / (1 << 20));
+                runOnUiThread(() -> bar.setProgress(progress));
+            }
+            out.flush();
+            if (temp.length() <= 0) return "The selected file is empty.";
+            if (destination.exists() && !destination.delete()) return "Couldn't replace the previous game file.";
+            if (!temp.renameTo(destination)) return "Couldn't save the selected file in the app's game folder.";
+            return null;
+        } catch (Exception e) {
+            temp.delete();
+            return "The selected file couldn't be copied: " + e.getMessage();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if ((request != PICK_EXE && request != PICK_PAK) || result != RESULT_OK || data == null || data.getData() == null) return;
+        final boolean exe = request == PICK_EXE;
+        pick.setVisibility(View.GONE);
+        bar.setVisibility(View.VISIBLE);
+        bar.setProgress(0);
+        text.setText(exe ? "Copying the patched Mixed Bag executable…" : "Copying Mixed Bag main.pak…");
+
+        new Thread(() -> {
+            File target = new File(gameDir(), exe ? "dlc_game.exe" : "main.pak");
+            String err = copyOut(data.getData(), target);
+            if (err == null && exe) {
+                try (InputStream in = new FileInputStream(target)) {
+                    byte[] mz = new byte[2];
+                    if (in.read(mz) != 2 || mz[0] != 'M' || mz[1] != 'Z') {
+                        target.delete();
+                        err = "That file is not a Windows EXE. Choose the already-patched Mixed Bag executable.";
+                    }
+                } catch (Exception e) {
+                    err = "The executable couldn't be checked: " + e.getMessage();
+                }
+            }
+            final String message = err;
+            runOnUiThread(() -> {
+                if (message != null) {
+                    show(message + "\n\n" + INSTRUCTIONS, true);
+                } else if (exe) {
+                    show("Executable copied. Now choose the Mixed Bag main.pak file.", true);
+                    pick.setText("Choose main.pak");
+                    pick.setOnClickListener(v -> choose(PICK_PAK));
+                } else if (gameReady()) {
+                    startGame();
+                } else {
+                    show("The game files are incomplete. " + INSTRUCTIONS, true);
+                }
+            });
+        }).start();
+    }
+
+    private String copyPictures() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            String version = Long.toString(pi.getLongVersionCode());
+            File dir = new File(getFilesDir(), "wide");
+            File stamp = new File(dir, ".version");
+            if (stamp.exists() && version.equals(new String(java.nio.file.Files.readAllBytes(stamp.toPath())))) return null;
+            copyAssets(getAssets(), "wide", dir);
+            try (OutputStream out = new FileOutputStream(stamp)) {
+                out.write(version.getBytes("UTF-8"));
+            }
+            return null;
+        } catch (Exception e) {
+            return "The app's pictures couldn't be set up: " + e.getMessage();
+        }
+    }
+
+    private static void copyAssets(AssetManager manager, String path, File destination) throws Exception {
+        String[] names = manager.list(path);
+        if (names == null || names.length == 0) {
+            File parent = destination.getParentFile();
+            if (parent != null) parent.mkdirs();
+            try (InputStream in = manager.open(path); OutputStream out = new FileOutputStream(destination)) {
+                byte[] buf = new byte[1 << 16];
+                for (int n; (n = in.read(buf)) > 0;) out.write(buf, 0, n);
+            }
+            return;
+        }
+        destination.mkdirs();
+        for (String name : names) copyAssets(manager, path + "/" + name, new File(destination, name));
+    }
+}
