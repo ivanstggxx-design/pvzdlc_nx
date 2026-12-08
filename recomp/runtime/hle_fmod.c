@@ -206,7 +206,7 @@ static int fmod_read_source(uint32_t nameptr, uint32_t mode, uint32_t length,
     rt_host_path(name, host, sizeof host);
     FILE *file = fopen(host, "rb");
     if (!file) {
-        rt_log("[fmod] can't open audio file %s\\n", name);
+        rt_log("[fmod] can't open audio file %s\n", name);
         return 0;
     }
     if (fseek(file, 0, SEEK_END) != 0) { fclose(file); return 0; }
@@ -308,7 +308,7 @@ HLE(FSOUND_Stream_OpenFile)
     int ok = fmod_decode_sample(raw, rawlen, &stream);
     free(raw);
     if (!ok) {
-        rt_log("[fmod] Stream_OpenFile: unsupported/invalid %s (%lu bytes)\\n",
+        rt_log("[fmod] Stream_OpenFile: unsupported/invalid %s (%lu bytes)\n",
                name, (unsigned long)rawlen);
         RET(3, 0);
     }
@@ -328,7 +328,7 @@ HLE(FSOUND_Stream_OpenFile)
         free(stream.pcm);
         RET(3, 0);
     }
-    rt_log("[fmod] opened stream %s: %u Hz, %d-bit, %d ch\\n",
+    rt_log("[fmod] opened stream %s: %u Hz, %d-bit, %d ch\n",
            name, stream.rate, stream.bits, stream.channels);
     RET(3, FMOD_STREAM_BASE + (uint32_t)slot);
 }
