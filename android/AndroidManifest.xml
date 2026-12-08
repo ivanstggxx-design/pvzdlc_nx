@@ -13,7 +13,7 @@
     <uses-feature android:name="android.hardware.type.pc" android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <application android:label="PvZ DLC Edition"
+    <application android:label="Plants vs. Zombies: Mixed Bag"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:isGame="true"
@@ -22,7 +22,7 @@
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
 
-        <activity android:name=".SetupActivity"
+        <activity android:name=".MixedBagSetupActivity"
             android:exported="true"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation">
