@@ -28,9 +28,15 @@
 #endif
 
 #include "rt.h"
+#ifndef __ANDROID__
 #include "dlc_setup.h"
+#endif
 
+#ifdef PVZ_MIXED_BAG
+#define APP_NAME "Plants vs. Zombies: Mixed Bag"
+#else
 #define APP_NAME "Plants vs. Zombies DLC Edition"
+#endif
 extern const char *rt_window_title;
 
 #ifndef __ANDROID__
@@ -251,12 +257,20 @@ static int android_setup(void)
     }
     snprintf(rt_game_dir, sizeof rt_game_dir, "%s", ext);
     if (exists(in, "wide") && !exists(rt_game_dir, "wide")) snprintf(rt_wide_root, sizeof rt_wide_root, "%s", in);
+#ifdef PVZ_MIXED_BAG
+    rt_window_title = "Plants vs. Zombies: Mixed Bag";
+#else
     rt_window_title = "Plants vs. Zombies: DLC Edition";
+#endif
     extern int pad_touch_first;
     pad_touch_first = 1; /* (the touch screen plays first, the game's wording with tap: pad_input.c) */
     if (exists(rt_game_dir, "verbose")) rt_verbose = 1;
     if (!exists(rt_game_dir, "dlc_game.exe") || !exists(rt_game_dir, "main.pak")) {
+#ifdef PVZ_MIXED_BAG
+        fail("Mixed Bag game files are missing: return to the setup screen and select the patched game EXE and Mixed Bag main.pak.");
+#else
         fail("The game isn't unpacked yet: start the app again and choose your DLC Edition exe.");
+#endif
         return -1;
     }
     return 0;
