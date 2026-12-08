@@ -74,6 +74,12 @@ static int fmod_music_rewind(void *ud)
     return 1;
 }
 
+static void fmod_music_log(const char *message, void *user)
+{
+    (void)user;
+    if (rt_verbose) rt_log("[fmod/openmpt] %s\\n", message);
+}
+
 static void fmod_music_free(void *ud)
 {
     FmodMusic *m = (FmodMusic *)ud;
@@ -139,7 +145,7 @@ HLE(FMUSIC_LoadSong)
     int error = 0;
     const char *message = NULL;
     openmpt_module_ext *ext = openmpt_module_ext_create_from_memory(
-        data, (size_t)length, NULL, NULL, NULL, NULL, &error, &message, NULL);
+        data, (size_t)length, fmod_music_log, NULL, NULL, NULL, &error, &message, NULL);
     free(data);
     if (message) {
         if (!ext) rt_log("[fmod] FMUSIC_LoadSong(%s): %s\n", name, message);
@@ -159,6 +165,8 @@ HLE(FMUSIC_LoadSong)
         RET(1, 0);
     }
     openmpt_module_set_repeat_count(m->mod, 0);
+    openmpt_module_set_render_param(m->mod,
+                                    OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH, 2);
 
     RtVoice *voice = rt_voice_new();
     if (!voice) {
