@@ -10,6 +10,14 @@ TARGET ?= a64
 PY ?= python3
 # Generator profile: dlc (default) or mixed-bag (no DLC Edition address-specific substitutions).
 PROFILE ?= dlc
+ifeq ($(TARGET),android)
+ifeq ($(PROFILE),mixed-bag)
+ANDROID_GAME_DEFINE := -DPVZ_MIXED_BAG
+ANDROID_GAME_SRC := host/main_posix.c host/platform_sdl.c host/gpu_gl.c host/pad_input.c host/overlay.c host/wide_art.c host/port_art.c
+else
+ANDROID_GAME_SRC := host/main_posix.c host/evb_unpack.c host/dlc_setup.c host/vcdiff.c host/android_jni.c host/platform_sdl.c host/gpu_gl.c host/pad_input.c host/game_patches.c host/overlay.c host/wide_art.c host/port_art.c
+endif
+endif
 # the downloaded toolchains (NDK dmg, SDL2 2.32.10 source + its mingw files, llvm-mingw): any folder, e.g. make TOOLCHAIN=...
 TOOLCHAIN ?= $(HOME)/sixtyfour/toolchain
 GAME_EXE ?= ../analysis/dlc_game.exe
@@ -65,9 +73,9 @@ CC := $(NDKBIN)/aarch64-linux-android29-clang
 CXX := $(NDKBIN)/aarch64-linux-android29-clang++
 AR := $(NDKBIN)/llvm-ar
 SDL2_SRC ?= $(TOOLCHAIN)/SDL2-2.32.10
-CFLAGS := -fPIC $(COMMON) -g1 -DPVZ_MIXED_BAG
-# Mixed Bag supplies its own patched EXE and main.pak; do not link the DLC Edition Enigma/VCDIFF setup path.
-SRC := $(GEN_SRC) $(RT_SRC) host/main_posix.c host/platform_sdl.c host/gpu_gl.c host/pad_input.c host/overlay.c host/wide_art.c host/port_art.c
+CFLAGS := -fPIC $(COMMON) -g1 $(ANDROID_GAME_DEFINE)
+# The Mixed Bag profile supplies its own EXE and main.pak; it does not link DLC Enigma/VCDIFF setup.
+SRC := $(GEN_SRC) $(RT_SRC) $(ANDROID_GAME_SRC)
 SDL_CFLAGS := -I$(SDL2_SRC)/include
 OMPT_LIB := $(BUILD)/libopenmpt.a
 OMPT_SRC := $(shell cat third_party/libopenmpt_sources.txt)
