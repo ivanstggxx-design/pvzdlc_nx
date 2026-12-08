@@ -187,7 +187,10 @@ HLE(FMUSIC_LoadSong)
         fmod_music_free(m);
         RET(1, 0);
     }
-    rt_log("[fmod] loaded tracker music %s (%ld bytes)\n", name, length);
+    rt_log("[fmod] loaded tracker music %s (%ld bytes): %d channels, %d orders, %.0f BPM\n",
+           name, length, (int)openmpt_module_get_num_channels(m->mod),
+           (int)openmpt_module_get_num_orders(m->mod),
+           openmpt_module_get_current_tempo2(m->mod));
     RET(1, FMUSIC_HANDLE_BASE + (uint32_t)slot);
 }
 
