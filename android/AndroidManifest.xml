@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Android app (tools/build_android.sh): SetupActivity unpacks the player's DLC Edition exe on the first launch,
-     GameActivity (SDL2's SDLActivity) runs the game from libmain.so. -->
+<!-- Experimental Mixed Bag Android app: MixedBagSetupActivity imports the user's patched EXE and main.pak;
+     GameActivity (SDL2's SDLActivity) runs the recompiled game from libmain.so. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.aks796.pvzdlc"
     android:installLocation="auto">
