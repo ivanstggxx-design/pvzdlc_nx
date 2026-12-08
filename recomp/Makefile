@@ -162,6 +162,7 @@ $(BUILD)/libopenmpt.a: $(OMPT_OBJ)
 	@$(AR) rcs $@ $^
 endif
 $(BUILD)/hle_bass.o: CFLAGS += -I$(OMPT)
+$(BUILD)/hle_fmod.o: CFLAGS += -I$(OMPT)
 
 $(OMPT)/bin/libopenmpt.a:
 	$(MAKE) -C $(OMPT) CONFIG=gcc CC=gcc-15 CXX=g++-15 LD=g++-15 $(OMPT_FLAGS) bin/libopenmpt.a
