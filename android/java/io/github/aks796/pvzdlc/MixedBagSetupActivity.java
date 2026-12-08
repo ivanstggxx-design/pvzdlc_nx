@@ -138,7 +138,10 @@ public class MixedBagSetupActivity extends Activity {
                 temp.delete();
                 return "Couldn't replace the previous game file.";
             }
-            if (!temp.renameTo(destination)) return "Couldn't save the selected file in the app's game folder.";
+            if (!temp.renameTo(destination)) {
+                temp.delete();
+                return "Couldn't save the selected file in the app's game folder.";
+            }
             return null;
         } catch (Exception e) {
             temp.delete();
@@ -172,7 +175,19 @@ public class MixedBagSetupActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if ((request != PICK_EXE && request != PICK_PAK) || result != RESULT_OK || data == null || data.getData() == null) return;
+        if (request != PICK_EXE && request != PICK_PAK) return;
+        if (result != RESULT_OK || data == null || data.getData() == null) {
+            if (request == PICK_EXE) {
+                show(INSTRUCTIONS, true);
+                pick.setText("Choose Mixed Bag EXE");
+                pick.setOnClickListener(v -> choose(PICK_EXE));
+            } else {
+                show("The executable is ready. Select main.pak to continue.", true);
+                pick.setText("Choose main.pak");
+                pick.setOnClickListener(v -> choose(PICK_PAK));
+            }
+            return;
+        }
         final boolean exe = request == PICK_EXE;
         pick.setVisibility(View.GONE);
         bar.setVisibility(View.VISIBLE);
@@ -208,6 +223,7 @@ public class MixedBagSetupActivity extends Activity {
                         }
                     }
                 } catch (Exception e) {
+                    target.delete();
                     err = "The executable couldn't be checked: " + e.getMessage();
                 }
             }
