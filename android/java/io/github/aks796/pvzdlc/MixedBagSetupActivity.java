@@ -109,7 +109,10 @@ public class MixedBagSetupActivity extends Activity {
         File temp = new File(destination.getPath() + ".part");
         try (InputStream in = getContentResolver().openInputStream(uri);
              OutputStream out = new FileOutputStream(temp)) {
-            if (in == null) return "The selected file couldn't be opened.";
+            if (in == null) {
+                temp.delete();
+                return "The selected file couldn't be opened.";
+            }
             byte[] buf = new byte[1 << 20];
             long done = 0;
             for (int n; (n = in.read(buf)) > 0;) {
@@ -119,7 +122,10 @@ public class MixedBagSetupActivity extends Activity {
                 runOnUiThread(() -> bar.setProgress(progress));
             }
             out.flush();
-            if (temp.length() <= 0) return "The selected file is empty.";
+            if (temp.length() <= 0) {
+                temp.delete();
+                return "The selected file is empty.";
+            }
             if (destination.exists() && !destination.delete()) return "Couldn't replace the previous game file.";
             if (!temp.renameTo(destination)) return "Couldn't save the selected file in the app's game folder.";
             return null;
@@ -144,10 +150,28 @@ public class MixedBagSetupActivity extends Activity {
             String err = copyOut(data.getData(), target);
             if (err == null && exe) {
                 try (InputStream in = new FileInputStream(target)) {
-                    byte[] mz = new byte[2];
-                    if (in.read(mz) != 2 || mz[0] != 'M' || mz[1] != 'Z') {
+                    byte[] header = new byte[64];
+                    if (in.read(header) != header.length || header[0] != 'M' || header[1] != 'Z') {
                         target.delete();
-                        err = "That file is not a Windows EXE. Choose the already-patched Mixed Bag executable.";
+                        err = "That file is not a valid Windows EXE. Choose the already-patched Mixed Bag executable.";
+                    } else {
+                        int peOffset = (header[0x3c] & 0xff) | ((header[0x3d] & 0xff) << 8)
+                                | ((header[0x3e] & 0xff) << 16) | ((header[0x3f] & 0xff) << 24);
+                        if (peOffset < 64 || peOffset > target.length() - 26) {
+                            target.delete();
+                            err = "The executable has an invalid PE header.";
+                        } else {
+                            try (InputStream pe = new FileInputStream(target)) {
+                                if (pe.skip(peOffset) != peOffset) throw new java.io.IOException("Couldn't read the PE header.");
+                                byte[] signature = new byte[6];
+                                if (pe.read(signature) != 6 || signature[0] != 'P' || signature[1] != 'E'
+                                        || signature[2] != 0 || signature[3] != 0
+                                        || signature[4] != 0x4c || signature[5] != 0x01) {
+                                    target.delete();
+                                    err = "The executable must be a 32-bit x86 Windows EXE.";
+                                }
+                            }
+                        }
                     }
                 } catch (Exception e) {
                     err = "The executable couldn't be checked: " + e.getMessage();
