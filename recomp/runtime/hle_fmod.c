@@ -1,9 +1,8 @@
-/* hle_fmod.c: bootstrap HLE for the legacy FMOD 3.x API.
+/* hle_fmod.c: HLE for the legacy FMOD 3.x API used by this game.
  *
- * This first pass deliberately resolves the exports requested by this game's
- * fmod.dll loader, but does not pretend to decode or play FMOD audio yet.
- * Unsupported resource creation returns NULL/0 and playback queries report
- * inactive. Control/cleanup calls return success where that is safe.
+ * FMUSIC tracker playback is implemented with the runtime's libopenmpt mixer
+ * path. The remaining FSOUND sample/effect exports are compatibility stubs
+ * until their call-site arguments and buffer semantics are verified.
  *
  * Export names include their exact x86 stdcall decoration: rt_hle_lookup()
  * compares function names case-sensitively.
@@ -15,7 +14,7 @@
 #include "libopenmpt/libopenmpt.h"
 #include "libopenmpt/libopenmpt_ext.h"
 
-/* Log the first call to each placeholder, rather than flooding the game log. */
+/* Log each unsupported FSOUND operation once, rather than flooding the log. */
 #define FMOD_STUB(name, nargs, result) \
     HLE(name) { \
         static int logged; \
