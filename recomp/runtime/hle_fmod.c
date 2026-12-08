@@ -358,50 +358,51 @@ HLE(FSOUND_Stream_Play)
 HLE(FSOUND_Sample_Load)
 {
     uint32_t index = ARG(0), nameptr = ARG(1), mode = ARG(2), memlen = ARG(3);
-    uint8_t *raw = NULL; size_t rawlen = 0;
+    uint8_t *raw = NULL;
+    size_t rawlen = 0;
     char name[1024] = "<memory>";
-    if (mode & 0x8000u) {
-        if (!nameptr || !memlen || memlen > 64u * 1024u * 1024u) RET(4, 0);
-        rawlen = memlen; raw = malloc(rawlen);
-        if (!raw) RET(4, 0);
-        memcpy(raw, G2H(nameptr), rawlen);
-    } else {
-        rt_a2u(nameptr, name, sizeof name);
-        char host[2048]; rt_host_path(name, host, sizeof host);
-        FILE *file = fopen(host, "rb");
-        if (!file) { rt_log("[fmod] Sample_Load: can't open %s\n", name); RET(4, 0); }
-        if (fseek(file, 0, SEEK_END) != 0) { fclose(file); RET(4, 0); }
-        long n = ftell(file);
-        if (n <= 0 || n > (64L * 1024L * 1024L) || fseek(file, 0, SEEK_SET) != 0) {
-            fclose(file); RET(4, 0);
-        }
-        rawlen = (size_t)n; raw = malloc(rawlen);
-        if (!raw) { fclose(file); RET(4, 0); }
-        size_t got = fread(raw, 1, rawlen, file); fclose(file);
-        if (got != rawlen) { free(raw); RET(4, 0); }
-    }
-    FmodSample sample; memset(&sample, 0, sizeof sample);
-    int ok = fmod_decode_sample(raw, rawlen, &sample); free(raw);
+    if (!fmod_read_source(nameptr, mode, memlen, &raw, &rawlen, name, sizeof name))
+        RET(4, 0);
+
+    FmodSample sample;
+    memset(&sample, 0, sizeof sample);
+    int ok = fmod_decode_sample(raw, rawlen, &sample);
+    free(raw);
     if (!ok) {
-        rt_log("[fmod] Sample_Load: unsupported/invalid %s (%lu bytes)\n", name, (unsigned long)rawlen);
+        rt_log("[fmod] Sample_Load: unsupported/invalid %s (%lu bytes)\\n",
+               name, (unsigned long)rawlen);
         RET(4, 0);
     }
-    sample.mode = mode; sample.def_freq = sample.rate; sample.def_vol = 255;
-    sample.def_pan = 128; sample.def_pri = 0;
+    sample.mode = mode;
+    sample.def_freq = sample.rate;
+    sample.def_vol = 255;
+    sample.def_pan = 128;
+    sample.def_pri = 0;
     strncpy(sample.name, name, sizeof sample.name - 1);
+
     int slot = -1;
     rt_audio_lock();
     if ((int32_t)index >= 0 && index < FMOD_SAMPLE_COUNT) {
         if (!fmod_samples[index].used) slot = (int)index;
     } else {
-        for (int i = 0; i < FMOD_SAMPLE_COUNT; i++) if (!fmod_samples[i].used) { slot = i; break; }
+        for (int i = 0; i < FMOD_SAMPLE_COUNT; i++) {
+            if (!fmod_samples[i].used) { slot = i; break; }
+        }
     }
-    if (slot >= 0) { sample.used = 1; fmod_samples[slot] = sample; }
+    if (slot >= 0) {
+        sample.used = 1;
+        fmod_samples[slot] = sample;
+    }
     rt_audio_unlock();
-    if (slot < 0) { free(sample.pcm); RET(4, 0); }
+    if (slot < 0) {
+        free(sample.pcm);
+        RET(4, 0);
+    }
+
     uint32_t blocksize = (uint32_t)sample.channels * (uint32_t)(sample.bits / 8);
-    rt_log("[fmod] loaded sample %s: %u Hz, %d-bit, %d ch, %u frames\n",
-           name, sample.rate, sample.bits, sample.channels, blocksize ? sample.bytes / blocksize : 0);
+    rt_log("[fmod] loaded sample %s: %u Hz, %d-bit, %d ch, %u frames\\n",
+           name, sample.rate, sample.bits, sample.channels,
+           blocksize ? sample.bytes / blocksize : 0);
     RET(4, FMOD_SAMPLE_BASE + (uint32_t)slot);
 }
 
@@ -501,7 +502,17 @@ HLE(FSOUND_Sample_SetLoopPoints)
 {
     int i = fmod_sample_index(ARG(0));
     if (i < 0) RET(3, 0);
-    fmod_samples[i].loop_start = ARG(1); fmod_samples[i].loop_end = ARG(2);
+
+    FmodSample *sample = &fmod_samples[i];
+    uint32_t block = (uint32_t)sample->channels * (uint32_t)(sample->bits / 8);
+    uint32_t frames = block ? sample->bytes / block : 0;
+    uint32_t loop_start = ARG(1), loop_end = ARG(2);
+    if (!frames || loop_start >= frames ||
+        (loop_end && (loop_end <= loop_start || loop_end > frames)))
+        RET(3, 0);
+
+    sample->loop_start = loop_start;
+    sample->loop_end = loop_end;
     RET(3, 1);
 }
 HLE(FSOUND_Sample_GetLength)
