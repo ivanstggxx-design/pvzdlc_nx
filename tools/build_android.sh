@@ -56,7 +56,15 @@ if [ ! -f "$B/sdl/libSDL2.so" ]; then
     cp "$B/sdl/cmake/libSDL2.so" "$B/sdl/libSDL2.so"
 fi
 
-# the game
+# the game (generated C must first be produced from the user's patched Mixed Bag executable)
+case "$PROFILE" in
+    mixed-bag) ;;
+    *) echo "This branch builds Mixed Bag. Set PVZ_RECOMP_PROFILE=mixed-bag." >&2; exit 1 ;;
+esac
+if [ ! -f "$ROOT/recomp/gen/dispatch.c" ]; then
+    echo "Generated game code is missing. First run: make -C $ROOT/recomp gen PROFILE=mixed-bag GAME_EXE=../analysis/mixed_bag_game.exe" >&2
+    exit 1
+fi
 make -C "$ROOT/recomp" TARGET=android PROFILE="$PROFILE" NDK="$NDK" NDK_HOST_TAG="$NDK_HOST_TAG" SDL2_SRC="$SDLSRC" -j8
 [ -f "$B/libmain.so" ] || { echo "no libmain.so"; exit 1; }
 
