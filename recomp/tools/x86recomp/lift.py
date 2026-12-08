@@ -10,6 +10,7 @@ Conventions (see runtime/x86rt.h):
   can be placed anywhere.
 - x87 and XMM state live in the CPU struct.
 """
+import os
 import re
 
 from capstone import x86
@@ -1290,6 +1291,13 @@ INLINE_HOT_MAX = 40
 _ADOPT = ("{ uint32_t p_ = RD32(esp); WR32(ecx, p_ ? RD32(p_) : 0u); WR32(ecx + 4u, 0u); esp += 4; }")
 _ORPHAN = "{ WR32(ecx, 0u); }"
 INLINE_C = {0x7615d0: _ADOPT, 0x761590: _ADOPT, 0x761e90: _ORPHAN, 0x761e60: _ORPHAN}
+# Mixed Bag is a different executable build: DLC Edition's absolute-address hooks and
+# inlined STL substitutions must not be applied to it. Select this profile with
+# PVZ_RECOMP_PROFILE=mixed-bag when running the generator.
+if os.environ.get("PVZ_RECOMP_PROFILE", "").lower() == "mixed-bag":
+    HOOKS = {}
+    INLINE_HOT = set()
+    INLINE_C = {}
 INLINE_DEPTH = 2
 _inline_cache = {}
 
