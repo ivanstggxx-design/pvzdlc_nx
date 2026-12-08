@@ -65,8 +65,9 @@ CC := $(NDKBIN)/aarch64-linux-android29-clang
 CXX := $(NDKBIN)/aarch64-linux-android29-clang++
 AR := $(NDKBIN)/llvm-ar
 SDL2_SRC ?= $(TOOLCHAIN)/SDL2-2.32.10
-CFLAGS := -fPIC $(COMMON) -g1
-SRC := $(GEN_SRC) $(RT_SRC) host/main_posix.c host/evb_unpack.c host/dlc_setup.c host/vcdiff.c host/android_jni.c host/platform_sdl.c host/gpu_gl.c host/pad_input.c host/game_patches.c host/overlay.c host/wide_art.c host/port_art.c
+CFLAGS := -fPIC $(COMMON) -g1 -DPVZ_MIXED_BAG
+# Mixed Bag supplies its own patched EXE and main.pak; do not link the DLC Edition Enigma/VCDIFF setup path.
+SRC := $(GEN_SRC) $(RT_SRC) host/main_posix.c host/platform_sdl.c host/gpu_gl.c host/pad_input.c host/overlay.c host/wide_art.c host/port_art.c
 SDL_CFLAGS := -I$(SDL2_SRC)/include
 OMPT_LIB := $(BUILD)/libopenmpt.a
 OMPT_SRC := $(shell cat third_party/libopenmpt_sources.txt)
