@@ -46,7 +46,7 @@ if [ ! -f "$B/sdl/libSDL2.so" ]; then
 fi
 
 # the game
-make -C "$ROOT/recomp" TARGET=android NDK="$NDK" NDK_HOST_TAG="$NDK_HOST_TAG" SDL2_SRC="$SDLSRC" -j8 | grep -v '^CC\|^CXX' || true
+make -C "$ROOT/recomp" TARGET=android NDK="$NDK" NDK_HOST_TAG="$NDK_HOST_TAG" SDL2_SRC="$SDLSRC" -j8
 [ -f "$B/libmain.so" ] || { echo "no libmain.so"; exit 1; }
 
 # the signing key (once)
@@ -70,13 +70,13 @@ rsync -a --exclude .DS_Store --exclude '*.off' "$ROOT/gamedata/wide/" "$W/assets
 "$BT/aapt2" link -I "$JAR" --manifest "$ROOT/android/AndroidManifest.xml" -o "$W/base.apk" --java "$W/gen" \
     --min-sdk-version 29 --target-sdk-version 34 --version-code "$CODE" --version-name "$VERSION" -A "$W/assets" "$W/res.zip"
 find "$SDLSRC/android-project/app/src/main/java" "$ROOT/android/java" "$W/gen" -name '*.java' > "$W/sources.txt"
-javac --release 8 -encoding UTF-8 -nowarn -cp "$JAR" -d "$W/classes" @"$W/sources.txt" 2>&1 | grep -v '^Note:' || true
+javac --release 8 -encoding UTF-8 -nowarn -cp "$JAR" -d "$W/classes" @"$W/sources.txt"
 "$BT/d8" --release --min-api 29 --lib "$JAR" --output "$W/dex" $(find "$W/classes" -name '*.class')
 
 cp "$W/base.apk" "$W/unsigned.apk"
 (cd "$W/dex" && zip -q "$W/unsigned.apk" classes.dex)
 "$NDKBIN/llvm-strip" --strip-debug -o "$W/native/lib/arm64-v8a/libSDL2.so" "$B/sdl/libSDL2.so"
-"$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip" --strip-debug -o "$W/native/lib/arm64-v8a/libmain.so" "$B/libmain.so"
+"$NDKBIN/llvm-strip" --strip-debug -o "$W/native/lib/arm64-v8a/libmain.so" "$B/libmain.so"
 # (no build machine paths in what ships: SDL's asserts name their files, debug info its folders)
 if strings -a "$W/native/lib/arm64-v8a/"*.so | grep -q "$HOME"; then echo "a library names $HOME"; exit 1; fi
 (cd "$W/native" && zip -q -r "$W/unsigned.apk" lib)
