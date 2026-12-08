@@ -11,7 +11,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${1:?version name, e.g. \"Beta 2.5.3\"}"
 CODE="${2:?version code (a whole number that grows with every release)}"
-SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+case "$(uname -s)" in
+    Linux) DEFAULT_ANDROID_SDK="$HOME/Android/Sdk" ;;
+    Darwin) DEFAULT_ANDROID_SDK="$HOME/Library/Android/sdk" ;;
+    *) DEFAULT_ANDROID_SDK="$HOME/Android/Sdk" ;;
+esac
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$DEFAULT_ANDROID_SDK}}"
 BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-34/android.jar"
 case "$(uname -s)" in
