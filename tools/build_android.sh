@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Android app (arm64, Android 10+): release/PvZ_DLC_Edition_Android_<version>.apk
+# Builds the Android app (arm64, Android 10+): release/PvZ_Mixed_Bag_Android_<version>.apk
 #   tools/build_android.sh "Beta 2.5.3" 28
 # No Gradle: the SDK's own tools (aapt2, javac, d8, zipalign, apksigner) put together the manifest and Java in
 # android/, SDL2's Java glue, the port's pictures (gamedata/wide -> assets/wide) and the native libraries:
@@ -11,6 +11,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${1:?version name, e.g. \"Beta 2.5.3\"}"
 CODE="${2:?version code (a whole number that grows with every release)}"
+PROFILE="${PVZ_RECOMP_PROFILE:-mixed-bag}"
 case "$(uname -s)" in
     Linux) DEFAULT_ANDROID_SDK="$HOME/Android/Sdk" ;;
     Darwin) DEFAULT_ANDROID_SDK="$HOME/Library/Android/sdk" ;;
@@ -56,7 +57,7 @@ if [ ! -f "$B/sdl/libSDL2.so" ]; then
 fi
 
 # the game
-make -C "$ROOT/recomp" TARGET=android NDK="$NDK" NDK_HOST_TAG="$NDK_HOST_TAG" SDL2_SRC="$SDLSRC" -j8
+make -C "$ROOT/recomp" TARGET=android PROFILE="$PROFILE" NDK="$NDK" NDK_HOST_TAG="$NDK_HOST_TAG" SDL2_SRC="$SDLSRC" -j8
 [ -f "$B/libmain.so" ] || { echo "no libmain.so"; exit 1; }
 
 # the signing key (once)
