@@ -1,8 +1,8 @@
 /* hle_fmod.c: HLE for the legacy FMOD 3.x API used by this game.
  *
  * FMUSIC tracker playback is implemented with the runtime's libopenmpt mixer
- * path. The remaining FSOUND sample/effect exports are compatibility stubs
- * until their call-site arguments and buffer semantics are verified.
+ * path. FSOUND sample and file-stream playback use the shared PCM mixer.
+ * The remaining unverified exports stay explicit compatibility stubs.
  *
  * Export names include their exact x86 stdcall decoration: rt_hle_lookup()
  * compares function names case-sensitively.
@@ -27,9 +27,6 @@
 
 FMOD_STUB(FSOUND_SetBufferSize, 1, 1)
 FMOD_STUB(FSOUND_SetHWND, 1, 1)
-FMOD_STUB(FSOUND_Stream_OpenFile, 3, 0)
-FMOD_STUB(FSOUND_Stream_Close, 1, 1)
-FMOD_STUB(FSOUND_Stream_Play, 2, 0xffffffffu)
 
 
 #undef FMOD_STUB
@@ -39,6 +36,8 @@ FMOD_STUB(FSOUND_Stream_Play, 2, 0xffffffffu)
 #define FMOD_SAMPLE_COUNT 256
 #define FMOD_SAMPLE_BASE 0x30000u
 #define FMOD_CHANNEL_COUNT 64
+#define FMOD_STREAM_COUNT 64
+#define FMOD_STREAM_BASE 0x40000u
 typedef struct {
     int used;
     uint8_t *pcm;
@@ -50,6 +49,7 @@ typedef struct {
     char name[128];
 } FmodSample;
 static FmodSample fmod_samples[FMOD_SAMPLE_COUNT];
+static FmodSample fmod_streams[FMOD_STREAM_COUNT];
 static RtVoice *fmod_channels[FMOD_CHANNEL_COUNT];
 static uint32_t fmod_channel_sample[FMOD_CHANNEL_COUNT];
 static int fmod_channels_max = 32;
@@ -175,6 +175,184 @@ HLE(FSOUND_Init)
     fmod_channels_max = (int)n;
     rt_log("[fmod] Init %u Hz, %u software channels\n", (unsigned)ARG(0), (unsigned)n);
     RET(3, 1);
+}
+
+
+static int fmod_stream_index(uint32_t handle)
+{
+    if (handle < FMOD_STREAM_BASE || handle >= FMOD_STREAM_BASE + FMOD_STREAM_COUNT) return -1;
+    int i = (int)(handle - FMOD_STREAM_BASE);
+    return fmod_streams[i].used ? i : -1;
+}
+
+static int fmod_read_source(uint32_t nameptr, uint32_t mode, uint32_t length,
+                            uint8_t **raw, size_t *rawlen, char *name, size_t namecap)
+{
+    *raw = NULL;
+    *rawlen = 0;
+    if (mode & 0x8000u) {
+        if (!nameptr || !length || length > 64u * 1024u * 1024u) return 0;
+        *rawlen = length;
+        *raw = malloc(*rawlen);
+        if (!*raw) return 0;
+        memcpy(*raw, G2H(nameptr), *rawlen);
+        if (name && namecap) snprintf(name, namecap, "<memory>");
+        return 1;
+    }
+
+    if (!nameptr || !name || !namecap) return 0;
+    rt_a2u(nameptr, name, namecap);
+    char host[2048];
+    rt_host_path(name, host, sizeof host);
+    FILE *file = fopen(host, "rb");
+    if (!file) {
+        rt_log("[fmod] can't open audio file %s\\n", name);
+        return 0;
+    }
+    if (fseek(file, 0, SEEK_END) != 0) { fclose(file); return 0; }
+    long n = ftell(file);
+    if (n <= 0 || n > (64L * 1024L * 1024L) ||
+        fseek(file, 0, SEEK_SET) != 0) { fclose(file); return 0; }
+    *rawlen = (size_t)n;
+    *raw = malloc(*rawlen);
+    if (!*raw) { fclose(file); return 0; }
+    size_t got = fread(*raw, 1, *rawlen, file);
+    fclose(file);
+    if (got != *rawlen) {
+        free(*raw);
+        *raw = NULL;
+        *rawlen = 0;
+        return 0;
+    }
+    return 1;
+}
+
+static int fmod_play_pcm(int32_t requested_channel, uint32_t token, FmodSample *p)
+{
+    RtVoice *voice = rt_voice_new();
+    if (!voice) return -1;
+
+    int ch = requested_channel, oldch = -1;
+    rt_audio_lock();
+    if (ch == -1) {
+        ch = -1;
+        for (int c = 0; c < fmod_channels_max; c++)
+            if (!fmod_channels[c] || !fmod_channels[c]->playing || fmod_channels[c]->finished) {
+                ch = c;
+                break;
+            }
+    }
+    if (ch >= 0 && ch < fmod_channels_max && fmod_channels[ch]) oldch = ch;
+    else if (ch < 0 || ch >= fmod_channels_max) ch = -1;
+    RtVoice *old = oldch >= 0 ? fmod_channels[oldch] : NULL;
+    if (oldch >= 0) {
+        fmod_channels[oldch] = NULL;
+        fmod_channel_sample[oldch] = 0;
+    }
+    rt_audio_unlock();
+
+    if (old) rt_voice_free(old);
+    if (ch < 0) {
+        rt_voice_free(voice);
+        return -1;
+    }
+
+    rt_audio_lock();
+    voice->pcm = p->pcm;
+    voice->bytes = p->bytes;
+    voice->rate = p->rate;
+    voice->freq = p->def_freq ? p->def_freq : p->rate;
+    voice->bits = p->bits;
+    voice->channels = p->channels;
+    voice->block = (uint32_t)p->channels * (uint32_t)(p->bits / 8);
+    voice->loop_start = p->loop_start;
+    voice->loop_end = p->loop_end;
+    voice->vol = (float)p->def_vol / 255.0f;
+    voice->pan_l = p->def_pan > 128 ? (255.0f - (float)p->def_pan) / 127.0f : 1.0f;
+    voice->pan_r = p->def_pan < 128 ? (float)p->def_pan / 128.0f : 1.0f;
+    voice->loop = (p->mode & 0x6u) != 0;
+    voice->playing = 1;
+    fmod_channels[ch] = voice;
+    fmod_channel_sample[ch] = token;
+    rt_audio_unlock();
+    return ch;
+}
+
+static void fmod_stop_token(uint32_t token)
+{
+    RtVoice *old[FMOD_CHANNEL_COUNT];
+    int n = 0;
+    rt_audio_lock();
+    for (int ch = 0; ch < FMOD_CHANNEL_COUNT; ch++) {
+        if (fmod_channels[ch] && fmod_channel_sample[ch] == token) {
+            old[n++] = fmod_channels[ch];
+            fmod_channels[ch] = NULL;
+            fmod_channel_sample[ch] = 0;
+        }
+    }
+    rt_audio_unlock();
+    for (int i = 0; i < n; i++) rt_voice_free(old[i]);
+}
+
+HLE(FSOUND_Stream_OpenFile)
+{
+    uint32_t nameptr = ARG(0), mode = ARG(1), length = ARG(2);
+    uint8_t *raw = NULL;
+    size_t rawlen = 0;
+    char name[1024] = "<memory>";
+    if (!fmod_read_source(nameptr, mode, length, &raw, &rawlen, name, sizeof name))
+        RET(3, 0);
+
+    FmodSample stream;
+    memset(&stream, 0, sizeof stream);
+    int ok = fmod_decode_sample(raw, rawlen, &stream);
+    free(raw);
+    if (!ok) {
+        rt_log("[fmod] Stream_OpenFile: unsupported/invalid %s (%lu bytes)\\n",
+               name, (unsigned long)rawlen);
+        RET(3, 0);
+    }
+    stream.used = 1;
+    stream.mode = mode;
+    stream.def_freq = stream.rate;
+    stream.def_vol = 255;
+    stream.def_pan = 128;
+
+    int slot = -1;
+    rt_audio_lock();
+    for (int i = 0; i < FMOD_STREAM_COUNT; i++) {
+        if (!fmod_streams[i].used) { slot = i; fmod_streams[i] = stream; break; }
+    }
+    rt_audio_unlock();
+    if (slot < 0) {
+        free(stream.pcm);
+        RET(3, 0);
+    }
+    rt_log("[fmod] opened stream %s: %u Hz, %d-bit, %d ch\\n",
+           name, stream.rate, stream.bits, stream.channels);
+    RET(3, FMOD_STREAM_BASE + (uint32_t)slot);
+}
+
+HLE(FSOUND_Stream_Close)
+{
+    uint32_t handle = ARG(0);
+    int i = fmod_stream_index(handle);
+    if (i < 0) RET(1, 0);
+    fmod_stop_token(handle);
+    rt_audio_lock();
+    free(fmod_streams[i].pcm);
+    memset(&fmod_streams[i], 0, sizeof fmod_streams[i]);
+    rt_audio_unlock();
+    RET(1, 1);
+}
+
+HLE(FSOUND_Stream_Play)
+{
+    uint32_t handle = ARG(1);
+    int i = fmod_stream_index(handle);
+    if (i < 0) RET(2, 0xffffffffu);
+    int ch = fmod_play_pcm((int32_t)ARG(0), handle, &fmod_streams[i]);
+    RET(2, ch < 0 ? 0xffffffffu : (uint32_t)ch);
 }
 
 HLE(FSOUND_Sample_Load)
@@ -354,39 +532,8 @@ HLE(FSOUND_PlaySound)
 {
     int si = fmod_sample_index(ARG(1));
     if (si < 0) RET(2, 0xffffffffu);
-    RtVoice *voice = rt_voice_new();
-    if (!voice) RET(2, 0xffffffffu);
-    int ch = (int32_t)ARG(0), oldch = -1;
-    rt_audio_lock();
-    if (ch == -1) {
-        ch = -1;
-        for (int c = 0; c < fmod_channels_max; c++)
-            if (!fmod_channels[c] || !fmod_channels[c]->playing || fmod_channels[c]->finished) { ch = c; break; }
-    }
-    if (ch >= 0 && ch < fmod_channels_max && fmod_channels[ch]) oldch = ch;
-    else if (ch < 0 || ch >= fmod_channels_max) ch = -1;
-    RtVoice *old = oldch >= 0 ? fmod_channels[oldch] : NULL;
-    if (oldch >= 0) { fmod_channels[oldch] = NULL; fmod_channel_sample[oldch] = 0; }
-    rt_audio_unlock();
-    if (old) rt_voice_free(old);
-    if (ch < 0) { rt_voice_free(voice); RET(2, 0xffffffffu); }
-    FmodSample *p = &fmod_samples[si];
-    rt_audio_lock();
-    voice->pcm = p->pcm; voice->bytes = p->bytes; voice->rate = p->rate;
-    voice->freq = p->def_freq ? p->def_freq : p->rate;
-    voice->bits = p->bits; voice->channels = p->channels;
-    voice->block = (uint32_t)p->channels * (uint32_t)(p->bits / 8);
-    voice->loop_start = p->loop_start;
-    voice->loop_end = p->loop_end;
-    voice->vol = (float)p->def_vol / 255.0f;
-    voice->pan_l = p->def_pan > 128 ? (255.0f - (float)p->def_pan) / 127.0f : 1.0f;
-    voice->pan_r = p->def_pan < 128 ? (float)p->def_pan / 128.0f : 1.0f;
-    voice->loop = (p->mode & 0x6u) != 0;
-    voice->playing = 1;
-    fmod_channels[ch] = voice;
-    fmod_channel_sample[ch] = ARG(1);
-    rt_audio_unlock();
-    RET(2, ch);
+    int ch = fmod_play_pcm((int32_t)ARG(0), ARG(1), &fmod_samples[si]);
+    RET(2, ch < 0 ? 0xffffffffu : (uint32_t)ch);
 }
 HLE(FSOUND_StopSound)
 {
@@ -515,6 +662,10 @@ HLE(FSOUND_Close)
     for (int i = 0; i < n; i++) rt_voice_free(voices[i]);
     rt_audio_lock();
     for (int i = 0; i < FMOD_SAMPLE_COUNT; i++) fmod_sample_clear(i);
+    for (int i = 0; i < FMOD_STREAM_COUNT; i++) {
+        free(fmod_streams[i].pcm);
+        memset(&fmod_streams[i], 0, sizeof fmod_streams[i]);
+    }
     rt_audio_unlock();
     fmod_channels_max = 32;
     RET(0, 1);
