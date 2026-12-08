@@ -77,7 +77,7 @@ static int fmod_music_rewind(void *ud)
 static void fmod_music_log(const char *message, void *user)
 {
     (void)user;
-    if (rt_verbose) rt_log("[fmod/openmpt] %s\\n", message);
+    if (rt_verbose) rt_log("[fmod/openmpt] %s\n", message);
 }
 
 static void fmod_music_free(void *ud)
