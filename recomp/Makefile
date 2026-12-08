@@ -55,9 +55,10 @@ OMPT_FLAGS := $(ARCH) -D__SWITCH__ -I$(LIBNX)/include -DLIBOPENMPT_BUILD -DMPT_W
               -DMPT_WITH_STBVORBIS -DSTB_VORBIS_NO_PULLDATA_API -DSTB_VORBIS_NO_STDIO -I$(OMPT) -I$(OMPT)/common \
               -I$(OMPT)/include -I$(OMPT)/src -O2 -ffunction-sections -fdata-sections -w
 else ifeq ($(TARGET),android)
-# NDK r27d, mounted from its dmg (~/sixtyfour/toolchain) by ../tools/build_android.sh; SDL2's headers from its source
+# NDK r27d; override NDK and NDK_HOST_TAG for another host (e.g. linux-x86_64).
 NDK ?= /tmp/pvz-ndk-r27d/AndroidNDK13750724.app/Contents/NDK
-NDKBIN := $(NDK)/toolchains/llvm/prebuilt/darwin-x86_64/bin
+NDK_HOST_TAG ?= darwin-x86_64
+NDKBIN := $(NDK)/toolchains/llvm/prebuilt/$(NDK_HOST_TAG)/bin
 CC := $(NDKBIN)/aarch64-linux-android29-clang
 CXX := $(NDKBIN)/aarch64-linux-android29-clang++
 AR := $(NDKBIN)/llvm-ar
