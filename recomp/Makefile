@@ -13,7 +13,7 @@ PROFILE ?= dlc
 ifeq ($(TARGET),android)
 ifeq ($(PROFILE),mixed-bag)
 ANDROID_GAME_DEFINE := -DPVZ_MIXED_BAG
-ANDROID_GAME_SRC := host/main_posix.c host/platform_sdl.c host/gpu_gl.c host/pad_input.c host/overlay.c host/wide_art.c host/port_art.c
+ANDROID_GAME_SRC := host/main_posix.c host/mixed_bag_compat.c host/platform_sdl.c host/gpu_gl.c host/pad_input.c host/overlay.c host/wide_art.c host/port_art.c
 else
 ANDROID_GAME_SRC := host/main_posix.c host/evb_unpack.c host/dlc_setup.c host/vcdiff.c host/android_jni.c host/platform_sdl.c host/gpu_gl.c host/pad_input.c host/game_patches.c host/overlay.c host/wide_art.c host/port_art.c
 endif
