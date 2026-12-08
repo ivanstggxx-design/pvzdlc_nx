@@ -27,9 +27,6 @@
 
 FMOD_STUB(FSOUND_SetBufferSize, 1, 1)
 FMOD_STUB(FSOUND_SetHWND, 1, 1)
-FMOD_STUB(FSOUND_Sample_Alloc, 7, 0)
-FMOD_STUB(FSOUND_Sample_Lock, 7, 0)
-FMOD_STUB(FSOUND_Sample_Unlock, 5, 1)
 FMOD_STUB(FSOUND_Stream_OpenFile, 3, 0)
 FMOD_STUB(FSOUND_Stream_Close, 1, 1)
 FMOD_STUB(FSOUND_Stream_Play, 2, 0xffffffffu)
@@ -45,6 +42,7 @@ FMOD_STUB(FSOUND_Stream_Play, 2, 0xffffffffu)
 typedef struct {
     int used;
     uint8_t *pcm;
+    uint32_t guest_mem;
     uint32_t bytes, rate, mode;
     int bits, channels;
     uint32_t def_freq, def_vol, def_pan, def_pri;
@@ -164,7 +162,8 @@ static int fmod_sample_index(uint32_t handle)
 }
 static void fmod_sample_clear(int i)
 {
-    free(fmod_samples[i].pcm);
+    if (fmod_samples[i].guest_mem) rt_vm_free(fmod_samples[i].guest_mem);
+    else free(fmod_samples[i].pcm);
     memset(&fmod_samples[i], 0, sizeof fmod_samples[i]);
 }
 
@@ -226,6 +225,82 @@ HLE(FSOUND_Sample_Load)
     rt_log("[fmod] loaded sample %s: %u Hz, %d-bit, %d ch, %u frames\n",
            name, sample.rate, sample.bits, sample.channels, blocksize ? sample.bytes / blocksize : 0);
     RET(4, FMOD_SAMPLE_BASE + (uint32_t)slot);
+}
+
+HLE(FSOUND_Sample_Alloc)
+{
+    int32_t index = (int32_t)ARG(0);
+    uint32_t length = ARG(1), mode = ARG(2);
+    int bits = (mode & 0x10u) ? 16 : 8;
+    int channels = (mode & 0x40u) ? 2 : 1;
+    if (!length || length > (64u * 1024u * 1024u) / (uint32_t)(channels * bits / 8))
+        RET(7, 0);
+    uint32_t bytes = length * (uint32_t)(channels * bits / 8);
+    uint32_t mem = rt_vm_alloc(0, bytes);
+    if (!mem) RET(7, 0);
+    memset(G2H(mem), 0, bytes);
+
+    FmodSample sample;
+    memset(&sample, 0, sizeof sample);
+    sample.used = 1;
+    sample.guest_mem = mem;
+    sample.pcm = G2H(mem);
+    sample.bytes = bytes;
+    sample.rate = ARG(3) ? ARG(3) : RT_AUDIO_RATE;
+    sample.mode = mode;
+    sample.bits = bits;
+    sample.channels = channels;
+    sample.def_freq = sample.rate;
+    sample.def_vol = ARG(4) > 255 ? 255 : ARG(4);
+    sample.def_pan = ARG(5) > 255 ? 255 : ARG(5);
+    sample.def_pri = ARG(6);
+
+    int slot = -1;
+    rt_audio_lock();
+    if (index >= 0 && index < FMOD_SAMPLE_COUNT) {
+        if (!fmod_samples[index].used) slot = index;
+    } else {
+        for (int i = 0; i < FMOD_SAMPLE_COUNT; i++)
+            if (!fmod_samples[i].used) { slot = i; break; }
+    }
+    if (slot >= 0) fmod_samples[slot] = sample;
+    rt_audio_unlock();
+    if (slot < 0) { rt_vm_free(mem); RET(7, 0); }
+    rt_log("[fmod] allocated sample %u frames, %d-bit, %d ch at %u Hz\\n",
+           length, bits, channels, sample.rate);
+    RET(7, FMOD_SAMPLE_BASE + (uint32_t)slot);
+}
+
+HLE(FSOUND_Sample_Lock)
+{
+    int i = fmod_sample_index(ARG(0));
+    if (i < 0) RET(7, 0);
+    FmodSample *p = &fmod_samples[i];
+    uint32_t off = ARG(1), len = ARG(2);
+    if (!p->bytes || len > p->bytes || off >= p->bytes) RET(7, 0);
+
+    if (!p->guest_mem) {
+        uint32_t mem = rt_vm_alloc(0, p->bytes);
+        if (!mem) RET(7, 0);
+        memcpy(G2H(mem), p->pcm, p->bytes);
+        free(p->pcm);
+        p->guest_mem = mem;
+        p->pcm = G2H(mem);
+    }
+    uint32_t first = len;
+    if (first > p->bytes - off) first = p->bytes - off;
+    uint32_t second = len - first;
+    if (ARG(3)) g_wr32(ARG(3), p->guest_mem + off);
+    if (ARG(4)) g_wr32(ARG(4), second ? p->guest_mem : 0);
+    if (ARG(5)) g_wr32(ARG(5), first);
+    if (ARG(6)) g_wr32(ARG(6), second);
+    RET(7, 1);
+}
+
+HLE(FSOUND_Sample_Unlock)
+{
+    (void)ARG(1); (void)ARG(2); (void)ARG(3); (void)ARG(4);
+    RET(5, fmod_sample_index(ARG(0)) >= 0);
 }
 
 HLE(FSOUND_Sample_Free)

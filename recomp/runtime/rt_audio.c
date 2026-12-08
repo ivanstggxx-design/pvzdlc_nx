@@ -104,16 +104,18 @@ static void mix_voice(RtVoice *v, float *acc, int frames)
         return;
     }
     uint32_t nframes = v->bytes / v->block;
+    uint32_t loop_start = v->loop_start < nframes ? v->loop_start : 0;
+    uint32_t loop_end = v->loop_end > loop_start && v->loop_end <= nframes ? v->loop_end : nframes;
     double step = (double)(v->freq ? v->freq : v->rate) / RT_AUDIO_RATE;
     for (int i = 0; i < frames; i++) {
-        if (v->pos >= nframes) {
-            if (!v->loop) {
-                v->playing = 0;
-                v->finished = 1;
-                v->pos = 0;
-                return;
-            }
-            v->pos = fmod(v->pos, (double)nframes);
+        if (v->loop && v->pos >= loop_end) {
+            uint32_t span = loop_end - loop_start;
+            v->pos = loop_start + (span ? fmod(v->pos - loop_start, (double)span) : 0.0);
+        } else if (v->pos >= nframes) {
+            v->playing = 0;
+            v->finished = 1;
+            v->pos = 0;
+            return;
         }
         uint32_t f = (uint32_t)v->pos;
         acc[2 * i] += pcm_sample(v, f, 0) * gl;

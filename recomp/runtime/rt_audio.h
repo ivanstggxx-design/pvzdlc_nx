@@ -16,6 +16,7 @@ typedef struct RtVoice {
     /* PCM source (DirectSound): host pointer into guest memory */
     const uint8_t *pcm;
     uint32_t bytes, block, rate, freq;
+    uint32_t loop_start, loop_end; /* PCM loop points in source frames; zero end = full buffer */
     int bits, channels;
     double pos;           /* in source frames */
     /* streaming source (BASS): fills 44.1 kHz stereo s16, returns frames */
