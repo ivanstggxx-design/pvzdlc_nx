@@ -65,7 +65,15 @@ public class MixedBagSetupActivity extends Activity {
             runOnUiThread(() -> {
                 if (err != null) show(err, false);
                 else if (gameReady()) startGame();
-                else show(INSTRUCTIONS, true);
+                else if (new File(gameDir(), "dlc_game.exe").isFile()) {
+                    show("Executable already copied. Now choose the Mixed Bag main.pak file.", true);
+                    pick.setText("Choose main.pak");
+                    pick.setOnClickListener(v -> choose(PICK_PAK));
+                } else {
+                    show(INSTRUCTIONS, true);
+                    pick.setText("Choose Mixed Bag EXE");
+                    pick.setOnClickListener(v -> choose(PICK_EXE));
+                }
             });
         }).start();
     }
@@ -126,13 +134,39 @@ public class MixedBagSetupActivity extends Activity {
                 temp.delete();
                 return "The selected file is empty.";
             }
-            if (destination.exists() && !destination.delete()) return "Couldn't replace the previous game file.";
+            if (destination.exists() && !destination.delete()) {
+                temp.delete();
+                return "Couldn't replace the previous game file.";
+            }
             if (!temp.renameTo(destination)) return "Couldn't save the selected file in the app's game folder.";
             return null;
         } catch (Exception e) {
             temp.delete();
             return "The selected file couldn't be copied: " + e.getMessage();
         }
+    }
+
+    private static boolean readFully(InputStream in, byte[] data) throws java.io.IOException {
+        int offset = 0;
+        while (offset < data.length) {
+            int n = in.read(data, offset, data.length - offset);
+            if (n < 0) return false;
+            offset += n;
+        }
+        return true;
+    }
+
+    private static boolean skipFully(InputStream in, long count) throws java.io.IOException {
+        long left = count;
+        while (left > 0) {
+            long n = in.skip(left);
+            if (n <= 0) {
+                if (in.read() < 0) return false;
+                n = 1;
+            }
+            left -= n;
+        }
+        return true;
     }
 
     @Override
@@ -151,20 +185,20 @@ public class MixedBagSetupActivity extends Activity {
             if (err == null && exe) {
                 try (InputStream in = new FileInputStream(target)) {
                     byte[] header = new byte[64];
-                    if (in.read(header) != header.length || header[0] != 'M' || header[1] != 'Z') {
+                    if (!readFully(in, header) || header[0] != 'M' || header[1] != 'Z') {
                         target.delete();
                         err = "That file is not a valid Windows EXE. Choose the already-patched Mixed Bag executable.";
                     } else {
                         int peOffset = (header[0x3c] & 0xff) | ((header[0x3d] & 0xff) << 8)
                                 | ((header[0x3e] & 0xff) << 16) | ((header[0x3f] & 0xff) << 24);
-                        if (peOffset < 64 || peOffset > target.length() - 26) {
+                        if (peOffset < 64 || peOffset > target.length() - 6) {
                             target.delete();
                             err = "The executable has an invalid PE header.";
                         } else {
                             try (InputStream pe = new FileInputStream(target)) {
-                                if (pe.skip(peOffset) != peOffset) throw new java.io.IOException("Couldn't read the PE header.");
+                                if (!skipFully(pe, peOffset)) throw new java.io.IOException("Couldn't read the PE header.");
                                 byte[] signature = new byte[6];
-                                if (pe.read(signature) != 6 || signature[0] != 'P' || signature[1] != 'E'
+                                if (!readFully(pe, signature) || signature[0] != 'P' || signature[1] != 'E'
                                         || signature[2] != 0 || signature[3] != 0
                                         || signature[4] != 0x4c || signature[5] != 0x01) {
                                     target.delete();
