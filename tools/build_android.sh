@@ -92,7 +92,7 @@ cp "$W/base.apk" "$W/unsigned.apk"
 if strings -a "$W/native/lib/arm64-v8a/"*.so | grep -q "$HOME"; then echo "a library names $HOME"; exit 1; fi
 (cd "$W/native" && zip -q -r "$W/unsigned.apk" lib)
 "$BT/zipalign" -p -f 4 "$W/unsigned.apk" "$W/aligned.apk"
-OUT="$ROOT/release/PvZ_DLC_Edition_Android_$(echo "$VERSION" | tr -d ' ').apk"
+OUT="$ROOT/release/PvZ_Mixed_Bag_Android_$(echo "$VERSION" | tr -d ' ').apk"
 "$BT/apksigner" sign --v4-signing-enabled false --ks "$ROOT/android/release.keystore" --ks-pass "file:$ROOT/android/keystore.pass" --out "$OUT" "$W/aligned.apk"
 "$BT/apksigner" verify "$OUT"
 ls -la "$OUT"
