@@ -46,6 +46,21 @@ EA app, or the original) and the DLC team's download of the DLC Edition v2.7.2, 
 applies the patch itself on the first launch (no DeltaPatcher needed), then unpacks the game; an exe you already
 patched works too.
 
+## Experimental Android Mixed Bag branch
+
+This branch contains an **unfinished, experimental** Android adaptation for Plants vs. Zombies: Mixed Bag. It is separate from the DLC Edition port and is not an official release. The Android setup screen expects the already-patched 32-bit Mixed Bag game executable and the `main.pak` from the Mixed Bag package; neither game file is included here.
+
+The game executable must be generated from a legally obtained copy and the appropriate Mixed Bag patch for that copy. The current branch changes the Android file setup and build profile, but it has **not yet been validated by a successful native build or an on-device test**. Audio/API compatibility, executable-specific hooks, game assets, and runtime behavior still need investigation. Do not treat this branch as a working APK.
+
+To generate the translated C code after placing your own patched executable at `analysis/mixed_bag_game.exe`:
+
+```sh
+cd recomp
+make gen PROFILE=mixed-bag GAME_EXE=../analysis/mixed_bag_game.exe PY=python3
+```
+
+Then use the Android build script on a configured Android SDK/NDK and SDL2 environment. The branch's launcher asks for the patched EXE and Mixed Bag `main.pak` separately. No proprietary game files are stored in this repository.
+
 ## Download
 
 The [Releases](../../releases/latest) page has one zip per platform. Each has a README with how to install it and the
