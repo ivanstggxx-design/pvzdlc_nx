@@ -266,7 +266,7 @@ HLE(FSOUND_Sample_Alloc)
     if (slot >= 0) fmod_samples[slot] = sample;
     rt_audio_unlock();
     if (slot < 0) { rt_vm_free(mem); RET(7, 0); }
-    rt_log("[fmod] allocated sample %u frames, %d-bit, %d ch at %u Hz\\n",
+    rt_log("[fmod] allocated sample %u frames, %d-bit, %d ch at %u Hz\n",
            length, bits, channels, sample.rate);
     RET(7, FMOD_SAMPLE_BASE + (uint32_t)slot);
 }
@@ -401,26 +401,41 @@ HLE(FSOUND_StopSound)
 HLE(FSOUND_SetVolume)
 {
     int ch = (int32_t)ARG(0);
-    if (ch >= 0 && ch < fmod_channels_max) {
-        uint32_t v = ARG(1); if (v > 255) v = 255;
-        rt_audio_lock(); if (fmod_channels[ch]) fmod_channels[ch]->vol = (float)v / 255.0f; rt_audio_unlock();
+    uint32_t v = ARG(1); if (v > 255) v = 255;
+    rt_audio_lock();
+    if (ch == -3) {
+        for (int i = 0; i < fmod_channels_max; i++)
+            if (fmod_channels[i]) fmod_channels[i]->vol = (float)v / 255.0f;
+    } else if (ch >= 0 && ch < fmod_channels_max && fmod_channels[ch]) {
+        fmod_channels[ch]->vol = (float)v / 255.0f;
     }
+    rt_audio_unlock();
     RET(2, 1);
 }
 HLE(FSOUND_SetPaused)
 {
-    int ch = (int32_t)ARG(0);
-    if (ch >= 0 && ch < fmod_channels_max) {
-        rt_audio_lock(); if (fmod_channels[ch]) fmod_channels[ch]->paused = ARG(1) != 0; rt_audio_unlock();
+    int ch = (int32_t)ARG(0), paused = ARG(1) != 0;
+    rt_audio_lock();
+    if (ch == -3) {
+        for (int i = 0; i < fmod_channels_max; i++)
+            if (fmod_channels[i]) fmod_channels[i]->paused = paused;
+    } else if (ch >= 0 && ch < fmod_channels_max && fmod_channels[ch]) {
+        fmod_channels[ch]->paused = paused;
     }
+    rt_audio_unlock();
     RET(2, 1);
 }
 HLE(FSOUND_SetLoopMode)
 {
-    int ch = (int32_t)ARG(0);
-    if (ch >= 0 && ch < fmod_channels_max) {
-        rt_audio_lock(); if (fmod_channels[ch]) fmod_channels[ch]->loop = (ARG(1) & 0x6u) != 0; rt_audio_unlock();
+    int ch = (int32_t)ARG(0), loop = (ARG(1) & 0x6u) != 0;
+    rt_audio_lock();
+    if (ch == -3) {
+        for (int i = 0; i < fmod_channels_max; i++)
+            if (fmod_channels[i]) fmod_channels[i]->loop = loop;
+    } else if (ch >= 0 && ch < fmod_channels_max && fmod_channels[ch]) {
+        fmod_channels[ch]->loop = loop;
     }
+    rt_audio_unlock();
     RET(2, 1);
 }
 HLE(FSOUND_IsPlaying)
