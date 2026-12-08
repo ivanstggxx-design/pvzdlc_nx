@@ -369,7 +369,7 @@ HLE(FSOUND_Sample_Load)
     int ok = fmod_decode_sample(raw, rawlen, &sample);
     free(raw);
     if (!ok) {
-        rt_log("[fmod] Sample_Load: unsupported/invalid %s (%lu bytes)\\n",
+        rt_log("[fmod] Sample_Load: unsupported/invalid %s (%lu bytes)\n",
                name, (unsigned long)rawlen);
         RET(4, 0);
     }
@@ -400,7 +400,7 @@ HLE(FSOUND_Sample_Load)
     }
 
     uint32_t blocksize = (uint32_t)sample.channels * (uint32_t)(sample.bits / 8);
-    rt_log("[fmod] loaded sample %s: %u Hz, %d-bit, %d ch, %u frames\\n",
+    rt_log("[fmod] loaded sample %s: %u Hz, %d-bit, %d ch, %u frames\n",
            name, sample.rate, sample.bits, sample.channels,
            blocksize ? sample.bytes / blocksize : 0);
     RET(4, FMOD_SAMPLE_BASE + (uint32_t)slot);
