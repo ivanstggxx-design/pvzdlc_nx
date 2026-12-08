@@ -371,15 +371,21 @@ HLE(FSOUND_PlaySound)
     if (old) rt_voice_free(old);
     if (ch < 0) { rt_voice_free(voice); RET(2, 0xffffffffu); }
     FmodSample *p = &fmod_samples[si];
+    rt_audio_lock();
     voice->pcm = p->pcm; voice->bytes = p->bytes; voice->rate = p->rate;
     voice->freq = p->def_freq ? p->def_freq : p->rate;
     voice->bits = p->bits; voice->channels = p->channels;
     voice->block = (uint32_t)p->channels * (uint32_t)(p->bits / 8);
+    voice->loop_start = p->loop_start;
+    voice->loop_end = p->loop_end;
     voice->vol = (float)p->def_vol / 255.0f;
     voice->pan_l = p->def_pan > 128 ? (255.0f - (float)p->def_pan) / 127.0f : 1.0f;
     voice->pan_r = p->def_pan < 128 ? (float)p->def_pan / 128.0f : 1.0f;
-    voice->loop = (p->mode & 0x6u) != 0; voice->playing = 1;
-    rt_audio_lock(); fmod_channels[ch] = voice; fmod_channel_sample[ch] = ARG(1); rt_audio_unlock();
+    voice->loop = (p->mode & 0x6u) != 0;
+    voice->playing = 1;
+    fmod_channels[ch] = voice;
+    fmod_channel_sample[ch] = ARG(1);
+    rt_audio_unlock();
     RET(2, ch);
 }
 HLE(FSOUND_StopSound)
