@@ -8,6 +8,8 @@
 #   make TARGET=linux -j8    # Linux x86_64 / TARGET=linux-arm64: build/linux*/pvzdlc (in Docker: ../tools/build_linux.sh)
 TARGET ?= a64
 PY ?= python3
+# Generator profile: dlc (default) or mixed-bag (no DLC Edition address-specific substitutions).
+PROFILE ?= dlc
 # the downloaded toolchains (NDK dmg, SDL2 2.32.10 source + its mingw files, llvm-mingw): any folder, e.g. make TOOLCHAIN=...
 TOOLCHAIN ?= $(HOME)/sixtyfour/toolchain
 GAME_EXE ?= ../analysis/dlc_game.exe
@@ -223,7 +225,7 @@ endif
 -include $(OBJ:.o=.d)
 
 gen:
-	cd tools && $(PY) -m x86recomp ../$(GAME_EXE) ../gen
+	cd tools && PVZ_RECOMP_PROFILE=$(PROFILE) $(PY) -m x86recomp ../$(GAME_EXE) ../gen
 
 clean:
 	rm -rf build
