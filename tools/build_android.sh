@@ -11,10 +11,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${1:?version name, e.g. \"Beta 2.5.3\"}"
 CODE="${2:?version code (a whole number that grows with every release)}"
-SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
 BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-34/android.jar"
-NDK_HOST_TAG="${NDK_HOST_TAG:-darwin-x86_64}"
+case "$(uname -s)" in
+    Linux) DEFAULT_NDK_HOST_TAG=linux-x86_64 ;;
+    Darwin) DEFAULT_NDK_HOST_TAG=darwin-x86_64 ;;
+    *) echo "Unsupported build host: $(uname -s). Set NDK_HOST_TAG explicitly." >&2; exit 1 ;;
+esac
+NDK_HOST_TAG="${NDK_HOST_TAG:-$DEFAULT_NDK_HOST_TAG}"
 TC="${TOOLCHAIN:-$HOME/sixtyfour/toolchain}"  # (TOOLCHAIN=... for another folder)
 MNT=/tmp/pvz-ndk-r27d
 NDK="${ANDROID_NDK_HOME:-$MNT/AndroidNDK13750724.app/Contents/NDK}"
