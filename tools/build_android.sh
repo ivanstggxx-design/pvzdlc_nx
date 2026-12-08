@@ -11,20 +11,29 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${1:?version name, e.g. \"Beta 2.5.3\"}"
 CODE="${2:?version code (a whole number that grows with every release)}"
-SDK="$HOME/Library/Android/sdk"
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
 BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-34/android.jar"
+NDK_HOST_TAG="${NDK_HOST_TAG:-darwin-x86_64}"
 TC="${TOOLCHAIN:-$HOME/sixtyfour/toolchain}"  # (TOOLCHAIN=... for another folder)
 MNT=/tmp/pvz-ndk-r27d
-NDK="$MNT/AndroidNDK13750724.app/Contents/NDK"
+NDK="${ANDROID_NDK_HOME:-$MNT/AndroidNDK13750724.app/Contents/NDK}"
+NDKBIN="$NDK/toolchains/llvm/prebuilt/$NDK_HOST_TAG/bin"
 SDLSRC="$TC/SDL2-2.32.10"
 B="$ROOT/recomp/build/android"
 W="$B/apk"
 
 if [ ! -d "$NDK" ]; then
-    mkdir -p "$MNT"
-    hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$TC/android-ndk-r27d-darwin.dmg" >/dev/null
+    if [ "$NDK_HOST_TAG" = "darwin-x86_64" ] && command -v hdiutil >/dev/null 2>&1; then
+        mkdir -p "$MNT"
+        hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$TC/android-ndk-r27d-darwin.dmg" >/dev/null
+    else
+        echo "Android NDK not found. Set ANDROID_NDK_HOME to an installed NDK r27d directory." >&2
+        exit 1
+    fi
 fi
+[ -x "$NDKBIN/aarch64-linux-android29-clang" ] || { echo "NDK host tools not found: $NDKBIN" >&2; exit 1; }
+[ -f "$JAR" ] || { echo "Android SDK platform 34 not found: $JAR" >&2; exit 1; }
 
 # SDL2
 if [ ! -f "$B/sdl/libSDL2.so" ]; then
@@ -37,7 +46,7 @@ if [ ! -f "$B/sdl/libSDL2.so" ]; then
 fi
 
 # the game
-make -C "$ROOT/recomp" TARGET=android NDK="$NDK" SDL2_SRC="$SDLSRC" -j8 | grep -v '^CC\|^CXX' || true
+make -C "$ROOT/recomp" TARGET=android NDK="$NDK" NDK_HOST_TAG="$NDK_HOST_TAG" SDL2_SRC="$SDLSRC" -j8 | grep -v '^CC\|^CXX' || true
 [ -f "$B/libmain.so" ] || { echo "no libmain.so"; exit 1; }
 
 # the signing key (once)
@@ -66,7 +75,7 @@ javac --release 8 -encoding UTF-8 -nowarn -cp "$JAR" -d "$W/classes" @"$W/source
 
 cp "$W/base.apk" "$W/unsigned.apk"
 (cd "$W/dex" && zip -q "$W/unsigned.apk" classes.dex)
-"$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip" --strip-debug -o "$W/native/lib/arm64-v8a/libSDL2.so" "$B/sdl/libSDL2.so"
+"$NDKBIN/llvm-strip" --strip-debug -o "$W/native/lib/arm64-v8a/libSDL2.so" "$B/sdl/libSDL2.so"
 "$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip" --strip-debug -o "$W/native/lib/arm64-v8a/libmain.so" "$B/libmain.so"
 # (no build machine paths in what ships: SDL's asserts name their files, debug info its folders)
 if strings -a "$W/native/lib/arm64-v8a/"*.so | grep -q "$HOME"; then echo "a library names $HOME"; exit 1; fi
