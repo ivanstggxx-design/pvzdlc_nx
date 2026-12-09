@@ -18,6 +18,10 @@ static float master = 1.0f;
 static float diag_peak;
 static uint64_t diag_clipped, diag_frames, diag_callbacks;
 static uint64_t diag_slow_callbacks, diag_max_wait_us, diag_max_mix_us;
+static uint64_t diag_max_hold_us;
+static const char *diag_max_hold_tag;
+static __thread const char *audio_lock_tag;
+static __thread uint64_t audio_lock_started_us;
 
 static uint64_t audio_now_us(void)
 {
@@ -27,7 +31,25 @@ static uint64_t audio_now_us(void)
 }
 
 void rt_audio_lock(void) { pthread_mutex_lock(&lock); }
-void rt_audio_unlock(void) { pthread_mutex_unlock(&lock); }
+void rt_audio_lock_tag(const char *tag)
+{
+    pthread_mutex_lock(&lock);
+    audio_lock_tag = tag;
+    audio_lock_started_us = audio_now_us();
+}
+void rt_audio_unlock(void)
+{
+    if (audio_lock_tag) {
+        uint64_t held_us = audio_now_us() - audio_lock_started_us;
+        if (held_us > diag_max_hold_us) {
+            diag_max_hold_us = held_us;
+            diag_max_hold_tag = audio_lock_tag;
+        }
+        audio_lock_tag = NULL;
+        audio_lock_started_us = 0;
+    }
+    pthread_mutex_unlock(&lock);
+}
 
 RtVoice *rt_voice_new(void)
 {
@@ -197,7 +219,8 @@ void rt_audio_diag_poll(void)
     int active = 0, saved = 0;
     float peak;
     uint64_t clipped, mixed_frames, callbacks;
-    uint64_t slow_callbacks, max_wait_us, max_mix_us;
+    uint64_t slow_callbacks, max_wait_us, max_mix_us, max_hold_us;
+    const char *max_hold_tag;
     rt_audio_lock();
     for (int i = 0; i < RT_MAX_VOICES; i++) {
         RtVoice *v = &voices[i];
@@ -230,15 +253,23 @@ void rt_audio_diag_poll(void)
     slow_callbacks = diag_slow_callbacks;
     max_wait_us = diag_max_wait_us;
     max_mix_us = diag_max_mix_us;
+    max_hold_us = diag_max_hold_us;
+    max_hold_tag = diag_max_hold_tag;
     diag_peak = 0.0f;
     diag_clipped = diag_frames = diag_callbacks = 0;
     diag_slow_callbacks = diag_max_wait_us = diag_max_mix_us = 0;
+    diag_max_hold_us = 0;
+    diag_max_hold_tag = NULL;
     rt_audio_unlock();
 
     if (slow_callbacks) {
         rt_log("[audio] SLOW MIX: callbacks=%llu max_wait=%.2fms max_mix=%.2fms frames=%llu\\n",
                (unsigned long long)slow_callbacks, max_wait_us / 1000.0, max_mix_us / 1000.0,
                (unsigned long long)mixed_frames);
+    }
+    if (max_hold_us > 1000ull) {
+        rt_log("[audio] LOCK HOLDER: %s held %.2fms\\n",
+               max_hold_tag ? max_hold_tag : "(unknown)", max_hold_us / 1000.0);
     }
 
     for (int i = 0; i < saved; i++) {
