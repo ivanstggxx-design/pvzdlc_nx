@@ -86,6 +86,7 @@ int rt_load_image(const char *path)
             if (!fake) {
                 char label[200];
                 snprintf(label, sizeof label, "%s!%s", dll, name);
+                rt_log("[loader] missing HLE: %s\\n", label);
                 fake = rt_hle_addr(NULL, label);
                 missing++;
             }
