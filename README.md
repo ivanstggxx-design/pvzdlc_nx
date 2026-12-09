@@ -1,22 +1,16 @@
 <div align="center">
 
-<img src="icons/pc_icon.png" alt="PvZ DLC" width="160">
+<img src="icons/mixed-bag-android.svg" alt="Mixed Bag Android" width="180">
 
-# Plants vs. Zombies: DLC Edition
+# Plants vs. Zombies: Mixed Bag — Android Port
 
-**The fan-made DLC Edition v2.7.2 on Nintendo Switch, Mac, Windows, Linux and Android**
+**Community Android adaptation · ARM64 · Touch controls · OpenGL ES**
 
-[![Switch](https://img.shields.io/badge/Nintendo_Switch-Homebrew-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white)](#download)
-[![Android](https://img.shields.io/badge/Android-APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#download)
-[![Mac](https://img.shields.io/badge/Mac-Apple_Silicon-999999?style=for-the-badge&logo=apple&logoColor=white)](#download)
-[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=for-the-badge&logo=windows&logoColor=white)](#download)
-[![Linux](https://img.shields.io/badge/Linux-x86__64_%7C_arm64-FCC624?style=for-the-badge&logo=linux&logoColor=black)](#download)
-[![Version](https://img.shields.io/badge/Version-Beta_2.5.3-4C8BF5?style=for-the-badge)](../../releases/latest)
+[![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#requirements)
+[![Architecture](https://img.shields.io/badge/CPU-ARM64-blue?style=for-the-badge)](#requirements)
+[![Build](https://img.shields.io/badge/Build-GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/ivanstggxx-design/pvzdlc_nx/actions/workflows/android-runtime-check.yml)
 
-<img src="docs/versus_pool.jpg" alt="A versus match on the pool, in widescreen" width="49%">
-<img src="docs/versus_draft.jpg" alt="The versus draft, each side picking its cards" width="49%">
-
-<sub>Left: a versus match on the pool. Right: the versus draft, played with a finger each on one screen.</sub>
+*A separate Android-focused branch for playing Plants vs. Zombies: Mixed Bag on compatible devices.*
 
 </div>
 
@@ -24,88 +18,95 @@
 
 ## About
 
-An unofficial port of [Plants vs. Zombies: DLC Edition](https://discord.gg/rTz2QHD9aR) v2.7.2, the fan expansion of
-Plants vs. Zombies by Samen and the DLC team, to:
+This repository branch adapts **Plants vs. Zombies: Mixed Bag** for Android. It uses the project's native recompilation/runtime approach with SDL2 and OpenGL ES rather than running the Windows game inside a conventional emulator.
 
-- **Nintendo Switch** (homebrew): controllers, touch in handheld mode, versus with a controller each.
-- **Android** (arm64, Android 10+): touch first, controllers too, versus with a finger each on one screen.
-- **Mac** (Apple Silicon), **Windows** (x64) and **Linux** (x86_64 for PCs and the Steam Deck, arm64 for ARM boards
-  and handhelds): the PC game as it is, with the mouse and keyboard (versus is mouse against keys, as on PC), plus
-  controllers. On a Steam Deck the controls play first, as on the Switch.
+The Android port includes:
 
-Everywhere: 16:9 widescreen (HenryJk's PvZWidescreen art and PvZ Touch's lawn bushes), and controller play in the
-style of the Xbox 360 edition and PvZ Touch: the D-pad steps the lawn's squares, L / R pick seed packets, hold B to
-dig, the game's own pictures for button prompts.
+- ARM64 Android application and native game runtime.
+- Touch-oriented setup and gameplay flow.
+- Android on-screen text input forwarded to the game's Windows-compatible message layer.
+- Import of the user's own patched Mixed Bag executable and `main.pak`.
+- GitHub Actions build pipeline for producing a signed APK.
 
-It is not an emulator. The DLC Edition's x86 exe is translated to C ahead of time (`recomp/tools/x86recomp`), and a
-small Windows of its own (`recomp/runtime`: kernel32, user32, DirectDraw, Direct3D 7, DirectSound, BASS ...) runs it
-natively. The Switch draws with deko3d, the others with OpenGL / OpenGL ES through SDL2.
+This is an unofficial community project. It is not affiliated with or endorsed by PopCap Games, Electronic Arts, or the Mixed Bag/DLC creators.
 
-**No game files are included.** You need your own Plants vs. Zombies (Game of the Year, 1.0.0.1051, from Steam or the
-EA app, or the original) and the DLC team's download of the DLC Edition v2.7.2, which is patches for it. The port
-applies the patch itself on the first launch (no DeltaPatcher needed), then unpacks the game; an exe you already
-patched works too.
+## Status
 
-## Experimental Android Mixed Bag branch
+<sub>Current project state: community-tested beta</sub>
 
-This branch contains an **unfinished, experimental** Android adaptation for Plants vs. Zombies: Mixed Bag. It is separate from the DLC Edition port and is not an official release. The Android setup screen expects the already-patched 32-bit Mixed Bag game executable and the `main.pak` from the Mixed Bag package; neither game file is included here.
+The app has been launched and tested on a **Xiaomi Pad 6S Pro (Snapdragon 8 Gen 2 / Adreno 740)**. The game reached its user-creation screen, and text entry through the Android keyboard was confirmed working.
 
-The game executable must be generated from a legally obtained copy and the appropriate Mixed Bag patch for that copy. The current branch changes the Android file setup and build profile, but it has **not yet been validated by a successful native build or an on-device test**. Audio/API compatibility, executable-specific hooks, game assets, and runtime behavior still need investigation. Do not treat this branch as a working APK.
-
-To generate the translated C code after placing your own patched executable at `analysis/mixed_bag_game.exe`:
-
-```sh
-cd recomp
-make gen PROFILE=mixed-bag GAME_EXE=../analysis/mixed_bag_game.exe PY=python3
-```
-
-Then use the Android build script on a configured Android SDK/NDK and SDL2 environment. The branch's launcher asks for the patched EXE and Mixed Bag `main.pak` separately. No proprietary game files are stored in this repository.
+A successful launch on one device does not guarantee compatibility with every Android device or every game build. Other devices, Android versions, graphics drivers, and game content may behave differently.
 
 ## Download
 
-The [Releases](../../releases/latest) page has one zip per platform. Each has a README with how to install it and the
-controls.
+APK builds are published as GitHub Actions artifacts:
 
-## Building
+**[Open Android builds](https://github.com/ivanstggxx-design/pvzdlc_nx/actions/workflows/android-runtime-check.yml)**
 
-The build needs the game's exe, so nothing generated from it is in this repository; neither are the pictures (PopCap's
-and EA's art, or made from it). Both come from your side:
+1. Open the latest successful workflow run.
+2. Scroll to **Artifacts**.
+3. Download `PvZ-Mixed-Bag-Android-Beta-2.5.3`.
+4. Extract the ZIP and install the APK on an ARM64 Android device.
 
-1. **The game's exe.** Run any release once with your PlantsVsZombies.exe and the DLC's patch (or your DLC Edition
-   exe): it unpacks `dlc_game.exe` (the exe without its Enigma Virtual Box packer) into its game folder. Copy it to
-   `analysis/dlc_game.exe`.
-2. **The recompiled code.** With a Python 3 that has `capstone` and `pefile`:
-   `cd recomp && make gen PY=python3` (writes `recomp/gen/`, about 180 MB of C).
-3. **libopenmpt 0.8.9** (the MO3 music): unpack `libopenmpt-0.8.9+release.makefile.tar.gz` from
-   [lib.openmpt.org](https://lib.openmpt.org/libopenmpt/download/) into `recomp/third_party/libopenmpt`.
-4. **The pictures.** The icons are in `icons/` (the Switch's is `recomp/nx/icon.jpg`, made from `icons/switch.png`).
-   Unzip the release's `PvZ_DLC_Edition_Art` zip at the top of the repository (it gives
-   `port_art/` and `gamedata/wide/`), then `cd recomp && python3 tools/embed_art.py ../port_art host/port_art.c`.
-5. **Build** (in `recomp/`):
+Artifacts are temporary and may expire. Check the run's status and date before downloading. Only install builds from this repository that you trust.
 
-| Platform | Command | Needs |
-| --- | --- | --- |
-| Switch | `make TARGET=a64 -j8` → `build/a64/pvzdlc.nro` | devkitPro (devkitA64, libnx, deko3d, uam), `DEVKITPRO` set |
-| Mac | `make TARGET=play -j8`, then `../tools/package_mac.sh "Beta 2.5.3"` | Homebrew GCC 15 and SDL2 |
-| Windows | `make TARGET=win64 -j8`, then `../tools/package_windows.sh "Beta 2.5.3"` | llvm-mingw (UCRT) and SDL2 2.32.10's mingw files in `TOOLCHAIN` |
-| Android | `../tools/build_android.sh "Beta 2.5.3" 28` | the NDK r27d dmg and SDL2 2.32.10's source in `TOOLCHAIN`, the Android SDK's build-tools 34, a JDK |
-| Linux | `../tools/build_linux.sh x86_64` (or `arm64`), then `../tools/package_linux.sh "Beta 2.5.3" x86_64` | Docker (the image in `tools/linux/`, made on the first run) and SDL2 2.32.10's source in `TOOLCHAIN` |
+## Requirements
 
-`TOOLCHAIN` is the folder with the downloaded toolchains (`make TOOLCHAIN=...`, or the environment for the scripts).
-The Android script makes its own signing key the first time (`android/release.keystore`): keep it, and never publish it.
-The game code takes a while to compile the first time (a few minutes to tens of minutes, by platform).
+- Android 10 or newer.
+- 64-bit ARM device (`arm64-v8a`).
+- OpenGL ES 3.0 support.
+- Your own legally obtained Plants vs. Zombies game files and the appropriate Mixed Bag patch/content.
 
-## Credits
+**Game data is not included.** The setup screen asks you to provide the patched 32-bit Mixed Bag executable and its matching `main.pak`. Use files from the same game/patch package; mixing versions can prevent the game from starting.
 
-- **Plants vs. Zombies** by PopCap Games / Electronic Arts. Buy the game to play this.
-- **Plants vs. Zombies: DLC Edition** by Samen and the DLC team
-  ([Seeds community Discord](https://discord.gg/rTz2QHD9aR)).
-- **Widescreen backgrounds**: HenryJk's PvZWidescreen (GPL-3.0). **Lawn bushes**: PvZ Touch / TV (PopCap / EA).
-- **Port**: aks796.
+## Installation and first launch
 
-The libraries and code this builds on are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+1. Download and extract the APK artifact from a successful Actions run.
+2. Install the APK. Android may ask you to allow installation from the app used to open the file.
+3. Start **Plants vs. Zombies: Mixed Bag**.
+4. In the setup screen, select your own patched Mixed Bag executable.
+5. Select the matching `main.pak` file and let the app copy and validate the game data.
+6. Launch the game after setup completes.
 
-## License
+Keep your original game files safe. Do not delete the source files until the app has completed setup and you have confirmed the game starts.
 
-The port's own code is under the [GPL-3.0](LICENSE). This is an unofficial fan project: it is not affiliated with or
-endorsed by PopCap Games, Electronic Arts, the DLC team, Nintendo, Apple, Google or Microsoft.
+## Build from source
+
+The Android build is automated by [`.github/workflows/android-runtime-check.yml`](.github/workflows/android-runtime-check.yml).
+
+The workflow:
+
+- Installs Android NDK r27d, SDK build tools, and SDL2.
+- Downloads the private game executable from a repository Actions secret and verifies its SHA-256.
+- Generates the Mixed Bag game C sources on the temporary runner.
+- Compiles the Android runtime and packages a signed ARM64 APK.
+- Uploads the APK as a short-lived Actions artifact.
+
+The proprietary executable, generated game sources, and `main.pak` are not committed to this repository. The build requires the repository owner to configure `PVZ_EXE_URL` and `PVZ_EXE_SHA256` Actions secrets; these values must never be placed in public source files.
+
+For a local build, see [`tools/build_android.sh`](tools/build_android.sh) and the Android-related targets in [`recomp/Makefile`](recomp/Makefile). A local environment needs Android SDK/NDK, Java, SDL2 2.32.10, ImageMagick, and the generated Mixed Bag game sources.
+
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| `android/` | Android manifest and Java activities |
+| `recomp/host/` | SDL2 platform layer and Android host integration |
+| `recomp/runtime/` | Windows API compatibility/runtime layer |
+| `tools/build_android.sh` | APK packaging and signing |
+| `.github/workflows/` | Automated Android build |
+
+## Credits and acknowledgements
+
+- **Plants vs. Zombies** — PopCap Games / Electronic Arts.
+- **Plants vs. Zombies: Mixed Bag** — the Mixed Bag creators and contributors.
+- **Original recompilation / multi-platform port foundation** — [aks796's pvzdlc_nx](https://github.com/aks796/pvzdlc_nx).
+- **Android adaptation, integration, and device testing** — this repository's contributors.
+- Third-party libraries and their notices are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+All game names and trademarks belong to their respective owners. This project distributes no proprietary game executable or game asset pack.
+
+## Disclaimer and license
+
+This is an unofficial fan-made technical project, provided as-is, with no warranty. You must provide game content that you are legally entitled to use. The port's source code is distributed under the license in [`LICENSE`](LICENSE), subject to the notices and licenses of third-party components. Game content and trademarks remain the property of their respective owners.
