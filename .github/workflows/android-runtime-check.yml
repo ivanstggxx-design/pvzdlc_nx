@@ -62,6 +62,7 @@ jobs:
             NDK="$ndk" \
             NDK_HOST_TAG=linux-x86_64 \
             SDL2_SRC=/usr \
+            SDL_CFLAGS=-I/usr/include/SDL2 \
             "${runtime_objects[@]}" \
             build/android/main_posix.o \
             build/android/mixed_bag_compat.o \
