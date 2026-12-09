@@ -27,7 +27,7 @@ jobs:
           set -eu
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$sdkmanager"
-          yes | "$sdkmanager" --licenses >/dev/null
+          "$sdkmanager" --licenses < <(yes)
           "$sdkmanager" --install "ndk;27.2.12479018"
 
       - name: Fetch the pinned libopenmpt headers
