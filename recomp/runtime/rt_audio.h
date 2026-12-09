@@ -19,7 +19,7 @@ typedef struct RtVoice {
     uint32_t loop_start, loop_end; /* PCM loop points in source frames; zero end = full buffer */
     int bits, channels;
     double pos;           /* in source frames */
-    /* streaming source (BASS): fills 44.1 kHz stereo s16, returns frames */
+    /* streaming source: fills RT_AUDIO_RATE stereo s16, returns output frames */
     int (*decode)(void *ud, int16_t *out, int frames);
     int (*rewind)(void *ud);
     void (*free_ud)(void *ud);

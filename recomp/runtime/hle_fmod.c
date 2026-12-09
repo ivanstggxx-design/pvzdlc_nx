@@ -293,7 +293,8 @@ static FmodVorbisStream *fmod_vorbis_open(uint8_t *owned, size_t len)
     stb_vorbis *vf = stb_vorbis_open_memory(owned, (int)len, &error, NULL);
     if (!vf) return NULL;
     stb_vorbis_info info = stb_vorbis_get_info(vf);
-    if (!info.sample_rate || info.channels < 1) {
+    unsigned int total_frames = stb_vorbis_stream_length_in_samples(vf);
+    if (!info.sample_rate || info.channels < 1 || !total_frames) {
         stb_vorbis_close(vf);
         return NULL;
     }
