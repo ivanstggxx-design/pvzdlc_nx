@@ -5,7 +5,7 @@ on:
     branches:
       - mixed-bag-android
     paths:
-      - "recomp/runtime/**"
+      - "tools/build_android.sh"\n      - "recomp/runtime/**"
       - "recomp/Makefile"
       - "recomp/third_party/libopenmpt_sources.txt"
       - ".github/workflows/android-runtime-check.yml"
