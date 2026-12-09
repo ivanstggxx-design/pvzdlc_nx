@@ -502,6 +502,9 @@ HLE(BASS_MusicLoad)
     }
     rt_audio_lock();
     h[i].v->decode = music_decode;
+    h[i].v->diag_source = 2;
+    h[i].v->diag_rate = RT_AUDIO_RATE;
+    h[i].v->diag_channels = 2;
     h[i].v->rewind = music_rewind;
     h[i].v->free_ud = music_free;
     h[i].v->ud = m;
@@ -672,6 +675,9 @@ HLE(BASS_StreamCreateFile)
     if (h[i].v) {
         rt_audio_lock();
         h[i].v->decode = stream_decode;
+        h[i].v->diag_source = 1;
+        h[i].v->diag_rate = st->rate;
+        h[i].v->diag_channels = st->channels;
         h[i].v->rewind = stream_rewind;
         h[i].v->free_ud = stream_free;
         h[i].v->ud = st;
