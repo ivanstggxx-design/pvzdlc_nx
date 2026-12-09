@@ -219,7 +219,7 @@ void rt_audio_diag_poll(void)
            peak, (unsigned long long)clipped);
     for (int i = 0; i < saved; i++) {
         const VoiceSnapshot *s = &snapshots[i];
-        rt_log("[audio-diag] voice=%d source=%s rate=%u channels=%u freq=%u bits=%d pcm_channels=%d block=%u bytes=%u pos=%.1f loop=%d vol=%.3f pan=%.3f/%.3f\\n",
+        rt_log("[audio-diag] voice=%d source=%s rate=%u channels=%u freq=%u bits=%d pcm_channels=%d block=%u bytes=%u pos=%.1f loop=%d vol=%.3f pan=%.3f/%.3f\n",
                s->index, s->source == 2 ? "mo3" : s->source == 1 ? "ogg" : s->stream ? "stream" : "pcm",
                s->source_rate ? s->source_rate : s->rate, s->source_channels, s->freq,
                s->bits, s->channels, s->block, s->bytes, s->pos, s->loop,
