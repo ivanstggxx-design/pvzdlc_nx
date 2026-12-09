@@ -107,8 +107,64 @@ jobs:
           fi
           echo "::add-mask::$PVZ_EXE_URL"
           exe="$RUNNER_TEMP/mixed_bag_game.exe"
-          curl --fail --location --silent --show-error --retry 2 "$PVZ_EXE_URL" --output "$exe"
-          printf '%s  %s\n' "$PVZ_EXE_SHA256" "$exe" | sha256sum --check --status
+          EXE_OUTPUT="$exe" python3 - <<'PY'
+          import http.cookiejar
+          import os
+          import sys
+          import urllib.parse
+          import urllib.request
+          from html.parser import HTMLParser
+
+          class FormParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.action = None
+                  self.fields = {}
+                  self.in_download_form = False
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == "form":
+                      self.action = attrs.get("action")
+                      self.in_download_form = True
+                  elif tag == "input" and self.in_download_form and attrs.get("name"):
+                      self.fields[attrs["name"]] = attrs.get("value", "")
+
+          url = os.environ["PVZ_EXE_URL"]
+          output = os.environ["EXE_OUTPUT"]
+          jar = http.cookiejar.CookieJar()
+          opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+          request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+          response = opener.open(request, timeout=60)
+          content_type = response.headers.get("Content-Type", "").lower()
+          if "text/html" in content_type:
+              page = response.read(2_000_000).decode("utf-8", "replace")
+              parser = FormParser()
+              parser.feed(page)
+              if not parser.action:
+                  print("Google Drive returned an HTML page without a downloadable confirmation form. Check link sharing and file availability.")
+                  sys.exit(2)
+              target = urllib.parse.urljoin(response.geturl(), parser.action)
+              target += ("&" if "?" in target else "?") + urllib.parse.urlencode(parser.fields)
+              response.close()
+              response = opener.open(urllib.request.Request(target, headers={"User-Agent": "Mozilla/5.0"}), timeout=60)
+              content_type = response.headers.get("Content-Type", "").lower()
+          if "text/html" in content_type:
+              print("Google Drive still returned HTML instead of the EXE after confirmation.")
+              sys.exit(3)
+          with open(output, "wb") as file:
+              while True:
+                  chunk = response.read(1024 * 1024)
+                  if not chunk:
+                      break
+                  file.write(chunk)
+          response.close()
+          size = os.path.getsize(output)
+          if size < 1024 * 1024:
+              print(f"Downloaded file is unexpectedly small ({size} bytes); refusing to continue.")
+              sys.exit(4)
+          print(f"Downloaded EXE candidate ({size} bytes); verifying SHA256 next.")
+          PY
+          printf '%s  %s\n' "$PVZ_EXE_SHA256" "$exe" | sha256sum --check
           python3 -m venv "$RUNNER_TEMP/x86recomp-venv"
           "$RUNNER_TEMP/x86recomp-venv/bin/python" -m pip install --disable-pip-version-check capstone pefile
           cd recomp/tools
