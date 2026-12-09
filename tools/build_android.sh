@@ -84,7 +84,7 @@ for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
     size="${d##*:}x${d##*:}"
     output="$W/resin/mipmap-${d%%:*}/ic_launcher.png"
     if command -v magick >/dev/null 2>&1; then
-        magick "$ROOT/icons/mixed-bag-android.svg" -resize "$size" "$output"
+        magick "$ROOT/icons/mixed-bag-android.jpg" -resize "$size" "$output"
     elif command -v convert >/dev/null 2>&1; then
         convert "$ROOT/icons/mixed-bag-android.svg" -resize "$size" "$output"
     else
