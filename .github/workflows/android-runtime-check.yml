@@ -95,13 +95,16 @@ jobs:
       # The URL should be a short-lived, read-only download URL for the patched game EXE.
       # Generated game C stays on this ephemeral runner and is never uploaded as an artifact.
       - name: Generate Mixed Bag game C from private EXE
-        if: ${{ secrets.PVZ_EXE_URL != '' && secrets.PVZ_EXE_SHA256 != '' }}
         shell: bash
         env:
           PVZ_EXE_URL: ${{ secrets.PVZ_EXE_URL }}
           PVZ_EXE_SHA256: ${{ secrets.PVZ_EXE_SHA256 }}
         run: |
           set -euo pipefail
+          if [[ -z "${PVZ_EXE_URL:-}" || -z "${PVZ_EXE_SHA256:-}" ]]; then
+            echo "PVZ_EXE_URL or PVZ_EXE_SHA256 is not configured; skipping private EXE generation."
+            exit 0
+          fi
           echo "::add-mask::$PVZ_EXE_URL"
           exe="$RUNNER_TEMP/mixed_bag_game.exe"
           curl --fail --location --silent --show-error --retry 2 "$PVZ_EXE_URL" --output "$exe"
