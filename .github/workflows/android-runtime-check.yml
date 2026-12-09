@@ -106,11 +106,11 @@ jobs:
           exe="$RUNNER_TEMP/mixed_bag_game.exe"
           curl --fail --location --silent --show-error --retry 2 "$PVZ_EXE_URL" --output "$exe"
           printf '%s  %s\n' "$PVZ_EXE_SHA256" "$exe" | sha256sum --check --status
-          python3 -m pip install --disable-pip-version-check --user capstone pefile
+          python3 -m venv "$RUNNER_TEMP/x86recomp-venv"
+          "$RUNNER_TEMP/x86recomp-venv/bin/python" -m pip install --disable-pip-version-check capstone pefile
           cd recomp/tools
-          PYTHONPATH="$HOME/.local/lib/python3.12/site-packages" \
-            PVZ_RECOMP_PROFILE=mixed-bag \
-            python3 -m x86recomp "$exe" ../gen
+          PVZ_RECOMP_PROFILE=mixed-bag \
+            "$RUNNER_TEMP/x86recomp-venv/bin/python" -m x86recomp "$exe" ../gen
           test -s ../gen/dispatch.c
           test -s ../gen/imports.c
           test -s ../gen/funcs.h
