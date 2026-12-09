@@ -6,6 +6,7 @@ on:
       - mixed-bag-android
     paths:
       - "tools/build_android.sh"
+      - "android/AndroidManifest.xml"
       - "recomp/runtime/**"
       - "recomp/Makefile"
       - "recomp/third_party/libopenmpt_sources.txt"
