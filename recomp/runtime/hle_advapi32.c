@@ -188,7 +188,7 @@ HLE(RegCreateKeyExW)
     char base[256], sub[256] = "", path[512];
     if (!base_path(hkey, base, sizeof base)) RET(9, ERROR_INVALID_HANDLE);
     if (subkey) rt_w2u(subkey, sub, sizeof sub);
-    if (sub[0]) snprintf(path, sizeof path, "%s\\\\%s", base, sub);
+    if (sub[0]) snprintf(path, sizeof path, "%s\\%s", base, sub);
     else snprintf(path, sizeof path, "%s", base);
 
     pthread_mutex_lock(&lock);
