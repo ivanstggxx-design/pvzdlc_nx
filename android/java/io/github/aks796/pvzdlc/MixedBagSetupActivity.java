@@ -251,7 +251,12 @@ public class MixedBagSetupActivity extends Activity {
             File dir = new File(getFilesDir(), "wide");
             File stamp = new File(dir, ".version");
             if (stamp.exists() && version.equals(new String(java.nio.file.Files.readAllBytes(stamp.toPath())))) return null;
-            copyAssets(getAssets(), "wide", dir);
+            String[] bundledWide = getAssets().list("wide");
+            if (bundledWide != null && bundledWide.length > 0) {
+                copyAssets(getAssets(), "wide", dir);
+            } else {
+                dir.mkdirs(); // Wide artwork is optional in this Android package.
+            }
             try (OutputStream out = new FileOutputStream(stamp)) {
                 out.write(version.getBytes("UTF-8"));
             }
