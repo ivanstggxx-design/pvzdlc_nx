@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#174d36"/>
+      <stop offset="1" stop-color="#092b24"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ffe77a"/>
+      <stop offset="1" stop-color="#f49a32"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9ce65a"/>
+      <stop offset="1" stop-color="#2f9b4c"/>
+    </linearGradient>
+    <linearGradient id="packet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3cf"/>
+      <stop offset="1" stop-color="#e5c58a"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="22"/>
+      <feOffset dy="20"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".32"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+  <path d="M0 690 Q240 600 500 710 T1024 670 V1024 H0Z" fill="#1c6840" opacity=".65"/>
+  <circle cx="512" cy="408" r="250" fill="url(#sun)" opacity=".98"/>
+  <g fill="#ffe9a0" opacity=".85">
+    <path d="M512 100l34 90-34 28-34-28z"/>
+    <path d="M512 716l34-90-34-28-34 28z"/>
+    <path d="M204 408l90-34 28 34-28 34z"/>
+    <path d="M820 408l-90-34-28 34 28 34z"/>
+    <path d="M294 190l83 46-4 44-44 4z"/>
+    <path d="M730 190l-83 46 4 44 44 4z"/>
+  </g>
+  <g filter="url(#shadow)">
+    <path d="M500 760 C496 630 500 510 518 390" fill="none" stroke="#286b3b" stroke-width="42" stroke-linecap="round"/>
+    <path d="M506 540 C360 542 292 452 310 344 C416 334 502 397 506 540Z" fill="url(#leaf)" stroke="#1e743e" stroke-width="15"/>
+    <path d="M507 535 C642 528 731 443 716 328 C608 319 519 392 507 535Z" fill="url(#leaf)" stroke="#1e743e" stroke-width="15"/>
+    <path d="M330 365 Q405 421 481 503" fill="none" stroke="#d2f58a" stroke-width="13" stroke-linecap="round" opacity=".8"/>
+    <path d="M693 350 Q617 416 531 499" fill="none" stroke="#d2f58a" stroke-width="13" stroke-linecap="round" opacity=".8"/>
+    <path d="M332 694 L692 694 L650 878 Q512 927 374 878Z" fill="url(#packet)" stroke="#a87943" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M332 694 L692 694 L667 762 L357 762Z" fill="#e9d19d"/>
+    <path d="M512 718 L512 884" stroke="#c09b63" stroke-width="9" opacity=".55"/>
+    <circle cx="512" cy="820" r="58" fill="#f2a63a" stroke="#b8782f" stroke-width="12"/>
+    <path d="M512 776 L525 808 L560 810 L533 832 L542 866 L512 848 L482 866 L491 832 L464 810 L499 808Z" fill="#fff2bd"/>
+  </g>
+  <path d="M200 924 Q512 984 824 924" fill="none" stroke="#8ccf62" stroke-width="18" stroke-linecap="round" opacity=".8"/>
+</svg>
