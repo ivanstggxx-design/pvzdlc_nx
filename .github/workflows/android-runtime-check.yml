@@ -24,7 +24,7 @@ jobs:
       - name: Install Android NDK r27d
         shell: bash
         run: |
-          set -euo pipefail
+          set -eu
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$sdkmanager"
           yes | "$sdkmanager" --licenses >/dev/null
