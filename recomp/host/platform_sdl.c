@@ -947,6 +947,37 @@ static void map_mouse(int x, int y)
     rt_mouse_y = y;
 }
 
+/* SDL_TEXTINPUT is UTF-8; Windows WM_CHAR on this x86 guest expects UTF-16 code units. */
+static void post_textinput(uint32_t hwnd, const char *text)
+{
+    const unsigned char *p = (const unsigned char *)text;
+    while (*p) {
+        uint32_t cp;
+        unsigned n;
+        if (p[0] < 0x80) { cp = p[0]; n = 1; }
+        else if (p[0] >= 0xC2 && p[0] <= 0xDF && p[1]) {
+            cp = ((uint32_t)(p[0] & 0x1F) << 6) | (uint32_t)(p[1] & 0x3F); n = 2;
+        } else if (p[0] >= 0xE0 && p[0] <= 0xEF && p[1] && p[2]) {
+            cp = ((uint32_t)(p[0] & 0x0F) << 12) | ((uint32_t)(p[1] & 0x3F) << 6) | (uint32_t)(p[2] & 0x3F); n = 3;
+        } else if (p[0] >= 0xF0 && p[0] <= 0xF4 && p[1] && p[2] && p[3]) {
+            cp = ((uint32_t)(p[0] & 0x07) << 18) | ((uint32_t)(p[1] & 0x3F) << 12) |
+                 ((uint32_t)(p[2] & 0x3F) << 6) | (uint32_t)(p[3] & 0x3F); n = 4;
+        } else { cp = 0xFFFD; n = 1; }
+        p += n;
+        /* Reject overlong sequences, surrogate values and out-of-range code points. */
+        if ((n == 2 && cp < 0x80) || (n == 3 && cp < 0x800) ||
+            (n == 4 && cp < 0x10000) || cp > 0x10FFFF ||
+            (cp >= 0xD800 && cp <= 0xDFFF)) cp = 0xFFFD;
+        if (cp <= 0xFFFF) {
+            rt_post_message(hwnd, 0x102, cp, 1); /* WM_CHAR */
+        } else {
+            cp -= 0x10000;
+            rt_post_message(hwnd, 0x102, 0xD800u + (cp >> 10), 1);
+            rt_post_message(hwnd, 0x102, 0xDC00u + (cp & 0x3FF), 1);
+        }
+    }
+}
+
 void rt_platform_poll(void)
 {
     static int activated;
@@ -1053,8 +1084,7 @@ void rt_platform_poll(void)
             break;
         }
         case SDL_TEXTINPUT:
-            for (const char *p = e.text.text; *p; p++)
-                if ((uint8_t)*p < 0x80) rt_post_message(h, 0x102, (uint8_t)*p, 1);
+            post_textinput(h, e.text.text);
             break;
 #ifdef __ANDROID__
         case SDL_FINGERDOWN:
