@@ -181,6 +181,33 @@ HLE(RegCreateKeyExA)
     if (ARG(8)) g_wr32(ARG(8), 2); /* REG_OPENED_EXISTING_KEY */
     RET(9, r);
 }
+HLE(RegCreateKeyExW)
+{
+    uint32_t hkey = ARG(0), subkey = ARG(1);
+    uint32_t result_out = ARG(7), disposition_out = ARG(8);
+    char base[256], sub[256] = "", path[512];
+    if (!base_path(hkey, base, sizeof base)) RET(9, ERROR_INVALID_HANDLE);
+    if (subkey) rt_w2u(subkey, sub, sizeof sub);
+    if (sub[0]) snprintf(path, sizeof path, "%s\\\\%s", base, sub);
+    else snprintf(path, sizeof path, "%s", base);
+
+    pthread_mutex_lock(&lock);
+    load();
+    int existed = key_exists(path);
+    if (!existed) {
+        add_key(path);
+        save();
+    }
+    pthread_mutex_unlock(&lock);
+
+    uint32_t handle = open_handle(path);
+    if (!handle) RET(9, ERROR_NOT_ENOUGH_MEMORY);
+    if (result_out) g_wr32(result_out, handle);
+    if (disposition_out) g_wr32(disposition_out, existed ? 2u : 1u);
+    if (rt_verbose) rt_log("[reg] createW %s -> %s\\n", path, existed ? "existing" : "created");
+    RET(9, ERROR_SUCCESS);
+}
+
 HLE(RegCloseKey)
 {
     if (ARG(0) < 0x80000000u) rt_handle_close(ARG(0));
@@ -287,7 +314,7 @@ HLE(RegEnumKeyA)
 
 const HleEntry hle_advapi32[] = {
 #define A(n) {"advapi32.dll", #n, n}
-    A(RegOpenKeyExA), A(RegOpenKeyA), A(RegCreateKeyExA), A(RegCloseKey), A(RegQueryValueExA), A(RegSetValueExA),
+    A(RegOpenKeyExA), A(RegOpenKeyA), A(RegCreateKeyExA), A(RegCreateKeyExW), A(RegCloseKey), A(RegQueryValueExA), A(RegSetValueExA),
     A(RegDeleteValueA), A(RegDeleteKeyA), A(RegEnumKeyA),
 #undef A
     {NULL, NULL, NULL}};
