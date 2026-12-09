@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <string.h>
 #include <time.h>
 
@@ -118,6 +119,10 @@ typedef struct {
      * mixer's timing fell). BASS_ChannelPlay plays a late copy forward to the one already going. */
     int set_order, set_row;
     uint64_t played;
+    /* SetPosition requests are published without taking the mixer lock and applied by the audio thread. */
+    atomic_uint pending_position;
+    atomic_int pending_seek;
+    RtVoice *voice;
 } Music;
 
 static void music_keep_channel_volumes(Music *m)
@@ -139,6 +144,19 @@ static void music_note_row(Music *m)
 static int music_decode(void *ud, int16_t *out, int frames)
 {
     Music *m = ud;
+    if (atomic_exchange_explicit(&m->pending_seek, 0, memory_order_acquire)) {
+        uint32_t pos = atomic_load_explicit(&m->pending_position, memory_order_relaxed);
+        if (pos & 0x80000000u) {
+            openmpt_module_set_position_order_row(m->mod, (int32_t)(pos & 0xffff), (int32_t)((pos >> 16) & 0x7fff));
+            m->set_order = (int)(pos & 0xffff);
+            m->set_row = (int)((pos >> 16) & 0x7fff);
+        } else {
+            openmpt_module_set_position_seconds(m->mod, (double)pos / (RT_AUDIO_RATE * 4.0));
+            m->set_order = m->set_row = -1;
+        }
+        m->played = 0;
+        if (m->voice) m->voice->finished = 0;
+    }
     music_keep_channel_volumes(m);
     int done = 0;
     while (done < frames) {
@@ -322,59 +340,11 @@ HLE(BASS_ChannelSetPosition)
     uint32_t pos = ARG(1);
     Music *m = music_of(i);
     if (m) {
-        /* Break down the lock holder to find which operation causes audio-thread stalls. */
-        static uint64_t report_us, calls, wait_total, wait_max;
-        static uint64_t seek_total, seek_max, volume_total, volume_max, decode_total, decode_max, held_total, held_max;
-        uint64_t call_start = bass_diag_now_us();
+        /* Publish the seek for the audio thread; never wait for the mixer while the game updates music. */
         if (rt_verbose) rt_log("[bass] music %05x -> order %u row %u\\n", (unsigned)ARG(0), (unsigned)(pos & 0xffff),
                                (unsigned)((pos >> 16) & 0x7fff));
-        rt_audio_lock_tag(__func__);
-        uint64_t lock_start = bass_diag_now_us();
-        uint64_t wait = lock_start - call_start;
-        uint64_t stage_start = lock_start;
-        if (pos & 0x80000000u) {
-            openmpt_module_set_position_order_row(m->mod, (int32_t)(pos & 0xffff), (int32_t)((pos >> 16) & 0x7fff));
-            m->set_order = (int)(pos & 0xffff), m->set_row = (int)((pos >> 16) & 0x7fff);
-        } else {
-            openmpt_module_set_position_seconds(m->mod, (double)pos / (RT_AUDIO_RATE * 4.0));
-            m->set_order = m->set_row = -1;
-        }
-        uint64_t seek_us = bass_diag_now_us() - stage_start;
-        m->played = 0;
-        stage_start = bass_diag_now_us();
-        music_keep_channel_volumes(m);
-        uint64_t volume_us = bass_diag_now_us() - stage_start;
-        /* The row it lands on takes effect now: decode one frame to apply its tempo/speed commands. */
-        stage_start = bass_diag_now_us();
-        {
-            int16_t one[2];
-            music_decode(m, one, 1);
-        }
-        uint64_t decode_us = bass_diag_now_us() - stage_start;
-        if (getenv("RT_BASS_VOL_LOG") && m->has_ia) rt_log("[bassvol] %05x after the jump: chan 29 volume %.2f\\n", (unsigned)ARG(0), m->ia.get_channel_volume(m->ext, 29));
-        h[i].v->finished = 0;
-        rt_audio_unlock();
-        uint64_t total_us = bass_diag_now_us() - call_start;
-        calls++;
-        wait_total += wait; if (wait > wait_max) wait_max = wait;
-        seek_total += seek_us; if (seek_us > seek_max) seek_max = seek_us;
-        volume_total += volume_us; if (volume_us > volume_max) volume_max = volume_us;
-        decode_total += decode_us; if (decode_us > decode_max) decode_max = decode_us;
-        held_total += total_us - wait; if (total_us - wait > held_max) held_max = total_us - wait;
-        uint64_t now = bass_diag_now_us();
-        if (!report_us) report_us = now;
-        if (now - report_us >= 5000000ull) {
-            rt_log("[bassdiag] SetPosition calls=%llu wait avg/max=%.2f/%.2fms seek=%.2f/%.2fms volumes=%.2f/%.2fms decode1=%.2f/%.2fms held=%.2f/%.2fms\\n",
-                   (unsigned long long)calls,
-                   calls ? (double)wait_total / calls / 1000.0 : 0.0, wait_max / 1000.0,
-                   calls ? (double)seek_total / calls / 1000.0 : 0.0, seek_max / 1000.0,
-                   calls ? (double)volume_total / calls / 1000.0 : 0.0, volume_max / 1000.0,
-                   calls ? (double)decode_total / calls / 1000.0 : 0.0, decode_max / 1000.0,
-                   calls ? (double)held_total / calls / 1000.0 : 0.0, held_max / 1000.0);
-            report_us = now;
-            calls = wait_total = wait_max = seek_total = seek_max = volume_total = volume_max = 0;
-            decode_total = decode_max = held_total = held_max = 0;
-        }
+        atomic_store_explicit(&m->pending_position, pos, memory_order_relaxed);
+        atomic_store_explicit(&m->pending_seek, 1, memory_order_release);
     } else if (h[i].kind == 2 && h[i].v) {
         Stream *st = h[i].v->ud;
         rt_audio_lock_tag(__func__);
@@ -521,6 +491,8 @@ HLE(BASS_MusicLoad)
     for (int ch = 0; ch < 64; ch++) m->chan_vol[ch] = -1.f; /* (not set by the game: the module's own) */
     m->ext = ext;
     m->mod = openmpt_module_ext_get_module(ext);
+    atomic_init(&m->pending_position, 0);
+    atomic_init(&m->pending_seek, 0);
     m->has_ia = openmpt_module_ext_get_interface(ext, LIBOPENMPT_EXT_C_INTERFACE_INTERACTIVE, &m->ia, sizeof m->ia);
     m->has_ia3 = openmpt_module_ext_get_interface(ext, LIBOPENMPT_EXT_C_INTERFACE_INTERACTIVE3, &m->ia3, sizeof m->ia3);
     m->pscaler = 1;
@@ -537,6 +509,7 @@ HLE(BASS_MusicLoad)
         free_handle(hd);
         RET(6, 0);
     }
+    m->voice = h[i].v;
     rt_audio_lock_tag(__func__);
     h[i].v->decode = music_decode;
     h[i].v->diag_source = 2;
