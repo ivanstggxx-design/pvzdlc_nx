@@ -38,9 +38,11 @@ FMOD_STUB(FSOUND_SetHWND, 1, 1)
 #define FMOD_CHANNEL_COUNT 64
 #define FMOD_STREAM_COUNT 64
 #define FMOD_STREAM_BASE 0x40000u
+typedef struct FmodVorbisStream FmodVorbisStream;
 typedef struct {
     int used;
     uint8_t *pcm;
+    FmodVorbisStream *vorbis;
     uint32_t guest_mem;
     uint32_t bytes, rate, mode;
     int bits, channels;
@@ -48,6 +50,16 @@ typedef struct {
     uint32_t loop_start, loop_end;
     char name[128];
 } FmodSample;
+
+#define FMOD_VORBIS_BUFFER 1024
+struct FmodVorbisStream {
+    stb_vorbis *vf;
+    uint8_t *owned;
+    uint32_t rate;
+    int16_t buf[FMOD_VORBIS_BUFFER * 2];
+    int have;
+    double pos;
+};
 static FmodSample fmod_samples[FMOD_SAMPLE_COUNT];
 static FmodSample fmod_streams[FMOD_STREAM_COUNT];
 static RtVoice *fmod_channels[FMOD_CHANNEL_COUNT];
@@ -227,6 +239,83 @@ static int fmod_read_source(uint32_t nameptr, uint32_t mode, uint32_t length,
     return 1;
 }
 
+static int fmod_vorbis_refill(FmodVorbisStream *st)
+{
+    if (st->have > 0) {
+        st->buf[0] = st->buf[2 * (st->have - 1)];
+        st->buf[1] = st->buf[2 * (st->have - 1) + 1];
+        st->pos -= st->have - 1;
+        st->have = 1;
+    }
+    int got = stb_vorbis_get_samples_short_interleaved(
+        st->vf, 2, st->buf + 2 * st->have,
+        (FMOD_VORBIS_BUFFER - st->have) * 2);
+    if (got > 0) st->have += got;
+    return got;
+}
+
+static int fmod_vorbis_decode(void *ud, int16_t *out, int frames)
+{
+    FmodVorbisStream *st = (FmodVorbisStream *)ud;
+    if (st->rate == RT_AUDIO_RATE)
+        return stb_vorbis_get_samples_short_interleaved(st->vf, 2, out, frames * 2);
+
+    double step = (double)st->rate / RT_AUDIO_RATE;
+    int done = 0;
+    while (done < frames) {
+        while ((int)st->pos + 1 >= st->have)
+            if (fmod_vorbis_refill(st) <= 0) return done;
+        int i = (int)st->pos;
+        float t = (float)(st->pos - i);
+        for (int ch = 0; ch < 2; ch++) {
+            float a = st->buf[2 * i + ch];
+            float b = st->buf[2 * (i + 1) + ch];
+            out[2 * done + ch] = (int16_t)(a + (b - a) * t);
+        }
+        st->pos += step;
+        done++;
+    }
+    return done;
+}
+
+static int fmod_vorbis_rewind(void *ud)
+{
+    FmodVorbisStream *st = (FmodVorbisStream *)ud;
+    st->have = 0;
+    st->pos = 0;
+    return stb_vorbis_seek_start(st->vf);
+}
+
+static FmodVorbisStream *fmod_vorbis_open(uint8_t *owned, size_t len)
+{
+    if (!owned || !len || len > INT_MAX) return NULL;
+    int error = 0;
+    stb_vorbis *vf = stb_vorbis_open_memory(owned, (int)len, &error, NULL);
+    if (!vf) return NULL;
+    stb_vorbis_info info = stb_vorbis_get_info(vf);
+    if (!info.sample_rate || info.channels < 1) {
+        stb_vorbis_close(vf);
+        return NULL;
+    }
+    FmodVorbisStream *st = calloc(1, sizeof *st);
+    if (!st) {
+        stb_vorbis_close(vf);
+        return NULL;
+    }
+    st->vf = vf;
+    st->owned = owned;
+    st->rate = info.sample_rate;
+    return st;
+}
+
+static void fmod_vorbis_free(FmodVorbisStream *st)
+{
+    if (!st) return;
+    if (st->vf) stb_vorbis_close(st->vf);
+    free(st->owned);
+    free(st);
+}
+
 static int fmod_play_pcm(int32_t requested_channel, uint32_t token, FmodSample *p)
 {
     RtVoice *voice = rt_voice_new();
@@ -260,6 +349,9 @@ static int fmod_play_pcm(int32_t requested_channel, uint32_t token, FmodSample *
     rt_audio_lock();
     voice->pcm = p->pcm;
     voice->bytes = p->bytes;
+    voice->decode = p->vorbis ? fmod_vorbis_decode : NULL;
+    voice->rewind = p->vorbis ? fmod_vorbis_rewind : NULL;
+    voice->ud = p->vorbis;
     voice->rate = p->rate;
     voice->freq = p->def_freq ? p->def_freq : p->rate;
     voice->bits = p->bits;
@@ -305,11 +397,25 @@ HLE(FSOUND_Stream_OpenFile)
 
     FmodSample stream;
     memset(&stream, 0, sizeof stream);
-    int ok = fmod_decode_sample(raw, rawlen, &stream);
+    int ok = 0;
+    if (rawlen >= 4 && !memcmp(raw, "OggS", 4)) {
+        stream.vorbis = fmod_vorbis_open(raw, rawlen);
+        if (stream.vorbis) {
+            raw = NULL;
+            stream.rate = stream.vorbis->rate;
+            stream.bits = 16;
+            stream.channels = 2;
+            ok = 1;
+        }
+    } else {
+        ok = fmod_decode_sample(raw, rawlen, &stream);
+    }
     free(raw);
     if (!ok) {
         rt_log("[fmod] Stream_OpenFile: unsupported/invalid %s (%lu bytes)\n",
                name, (unsigned long)rawlen);
+        fmod_vorbis_free(stream.vorbis);
+        free(stream.pcm);
         RET(3, 0);
     }
     stream.used = 1;
@@ -325,11 +431,12 @@ HLE(FSOUND_Stream_OpenFile)
     }
     rt_audio_unlock();
     if (slot < 0) {
+        fmod_vorbis_free(stream.vorbis);
         free(stream.pcm);
         RET(3, 0);
     }
-    rt_log("[fmod] opened stream %s: %u Hz, %d-bit, %d ch\n",
-           name, stream.rate, stream.bits, stream.channels);
+    rt_log("[fmod] opened stream %s: %u Hz, %s decoder\n",
+           name, stream.rate, stream.vorbis ? "Vorbis" : "PCM");
     RET(3, FMOD_STREAM_BASE + (uint32_t)slot);
 }
 
@@ -340,6 +447,7 @@ HLE(FSOUND_Stream_Close)
     if (i < 0) RET(1, 0);
     fmod_stop_token(handle);
     rt_audio_lock();
+    fmod_vorbis_free(fmod_streams[i].vorbis);
     free(fmod_streams[i].pcm);
     memset(&fmod_streams[i], 0, sizeof fmod_streams[i]);
     rt_audio_unlock();
@@ -674,6 +782,7 @@ HLE(FSOUND_Close)
     rt_audio_lock();
     for (int i = 0; i < FMOD_SAMPLE_COUNT; i++) fmod_sample_clear(i);
     for (int i = 0; i < FMOD_STREAM_COUNT; i++) {
+        fmod_vorbis_free(fmod_streams[i].vorbis);
         free(fmod_streams[i].pcm);
         memset(&fmod_streams[i], 0, sizeof fmod_streams[i]);
     }
