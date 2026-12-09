@@ -31,17 +31,17 @@ HLE(mixerGetDevCapsW)
 }
 HLE(mixerGetLineInfoA)
 {
-    rt_log("[hle] winmm.dll!mixerGetLineInfoA called (stub)\\n");
+    rt_log("[hle] winmm.dll!mixerGetLineInfoA called (stub)\n");
     RET(3, MMSYSERR_INVALPARAM);
 }
 HLE(mixerGetControlDetailsA)
 {
-    rt_log("[hle] winmm.dll!mixerGetControlDetailsA called (stub)\\n");
+    rt_log("[hle] winmm.dll!mixerGetControlDetailsA called (stub)\n");
     RET(3, MMSYSERR_INVALPARAM);
 }
 HLE(mixerGetLineControlsA)
 {
-    rt_log("[hle] winmm.dll!mixerGetLineControlsA called (stub)\\n");
+    rt_log("[hle] winmm.dll!mixerGetLineControlsA called (stub)\n");
     RET(3, MMSYSERR_INVALPARAM);
 }
 HLE(mixerGetLineInfoW) { RET(3, MMSYSERR_NODRIVER); }
