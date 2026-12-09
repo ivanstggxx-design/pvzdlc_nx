@@ -6,12 +6,17 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "rt_audio.h"
 
 static RtVoice voices[RT_MAX_VOICES];
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static float master = 1.0f;
+
+/* Aggregated in the SDL audio callback; consumed and logged by rt_audio_diag_poll(). */
+static float diag_peak;
+static uint64_t diag_clipped, diag_frames, diag_callbacks;
 
 void rt_audio_lock(void) { pthread_mutex_lock(&lock); }
 void rt_audio_unlock(void) { pthread_mutex_unlock(&lock); }
@@ -133,6 +138,18 @@ void rt_audio_mix(int16_t *out, int frames)
         rt_audio_lock();
         for (int k = 0; k < RT_MAX_VOICES; k++)
             if (voices[k].used && voices[k].playing && !voices[k].paused) mix_voice(&voices[k], acc, n);
+        /* Cheap callback-side counters only: all formatting and logging happens on the game thread. */
+        float peak = 0.0f;
+        uint64_t clipped = 0;
+        for (int i = 0; i < 2 * n; i++) {
+            float a = fabsf(acc[i]);
+            if (a > peak) peak = a;
+            if (a > 32767.0f) clipped++;
+        }
+        if (peak > diag_peak) diag_peak = peak;
+        diag_clipped += clipped;
+        diag_frames += (uint64_t)n;
+        diag_callbacks++;
         rt_audio_unlock();
         for (int i = 0; i < 2 * n; i++) {
             float s = acc[i];
@@ -141,4 +158,69 @@ void rt_audio_mix(int16_t *out, int frames)
         out += 2 * n;
         frames -= n;
     }
+}
+
+
+/* Called from the host/game thread, never from the real-time SDL audio callback. */
+void rt_audio_diag_poll(void)
+{
+    typedef struct {
+        int index, stream, loop, bits, channels;
+        uint32_t rate, freq, bytes, block;
+        double pos;
+        float vol, pan_l, pan_r;
+    } VoiceSnapshot;
+    static uint64_t last_report_us;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    uint64_t now = (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000ull;
+    if (last_report_us && now - last_report_us < 5000000ull) return;
+    last_report_us = now;
+
+    VoiceSnapshot snapshots[16];
+    int active = 0, saved = 0;
+    float peak;
+    uint64_t clipped, mixed_frames, callbacks;
+    rt_audio_lock();
+    for (int i = 0; i < RT_MAX_VOICES; i++) {
+        RtVoice *v = &voices[i];
+        if (!v->used || !v->playing || v->paused) continue;
+        active++;
+        if (saved < (int)(sizeof snapshots / sizeof snapshots[0])) {
+            VoiceSnapshot *s = &snapshots[saved++];
+            s->index = i;
+            s->stream = v->decode != NULL;
+            s->loop = v->loop;
+            s->bits = v->bits;
+            s->channels = v->channels;
+            s->rate = v->rate;
+            s->freq = v->freq;
+            s->bytes = v->bytes;
+            s->block = v->block;
+            s->pos = v->pos;
+            s->vol = v->vol;
+            s->pan_l = v->pan_l;
+            s->pan_r = v->pan_r;
+        }
+    }
+    peak = diag_peak;
+    clipped = diag_clipped;
+    mixed_frames = diag_frames;
+    callbacks = diag_callbacks;
+    diag_peak = 0.0f;
+    diag_clipped = diag_frames = diag_callbacks = 0;
+    rt_audio_unlock();
+
+    rt_log("[audio-diag] active=%d logged=%d mixed_frames=%llu callbacks=%llu peak=%.1f clipped_samples=%llu\\n",
+           active, saved, (unsigned long long)mixed_frames, (unsigned long long)callbacks,
+           peak, (unsigned long long)clipped);
+    for (int i = 0; i < saved; i++) {
+        const VoiceSnapshot *s = &snapshots[i];
+        rt_log("[audio-diag] voice=%d source=%s rate=%u freq=%u bits=%d channels=%d block=%u bytes=%u pos=%.1f loop=%d vol=%.3f pan=%.3f/%.3f\\n",
+               s->index, s->stream ? "stream" : "pcm", s->rate, s->freq,
+               s->bits, s->channels, s->block, s->bytes, s->pos, s->loop,
+               s->vol, s->pan_l, s->pan_r);
+    }
+    if (active > saved)
+        rt_log("[audio-diag] %d additional active voices omitted\\n", active - saved);
 }

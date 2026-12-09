@@ -35,6 +35,7 @@ void rt_voice_free(RtVoice *v);
 void rt_audio_lock(void);
 void rt_audio_unlock(void);
 void rt_audio_mix(int16_t *out, int frames);
+void rt_audio_diag_poll(void);
 void rt_audio_set_master(float v);
 float rt_db_to_gain(int32_t hundredths_db);
 

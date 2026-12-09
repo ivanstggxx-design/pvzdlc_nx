@@ -982,6 +982,7 @@ void rt_platform_poll(void)
 {
     static int activated;
     init();
+    rt_audio_diag_poll();
     if (!activated && rt_main_hwnd) {
         activated = 1;
         rt_post_message(rt_main_hwnd, 0x1C, 1, 0); /* WM_ACTIVATEAPP */
