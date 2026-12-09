@@ -85,7 +85,7 @@ static void stream_free(void *ud)
 /* Restart a stream from the top; the mixer thread may be decoding it */
 static void rewind_voice(RtVoice *v)
 {
-    rt_audio_lock();
+    rt_audio_lock_tag(__func__);
     stream_rewind(v->ud);
     rt_audio_unlock();
 }
@@ -217,7 +217,7 @@ static void apply(int i)
 {
     RtVoice *v = h[i].v;
     if (!v) return;
-    rt_audio_lock();
+    rt_audio_lock_tag(__func__);
     if (!v->slide_left) v->vol = (float)h[i].vol / 100.0f;
     v->pan_l = h[i].pan > 0 ? (100.0f - (float)h[i].pan) / 100.0f : 1.0f;
     v->pan_r = h[i].pan < 0 ? (100.0f + (float)h[i].pan) / 100.0f : 1.0f;
@@ -248,7 +248,7 @@ HLE(BASS_ChannelPlay)
     if (getenv("RT_BASS_VOL_LOG") && h[i].kind != 3 && h[i].kind != 4) rt_log("[bassvol] play %05x kind %d restart %u vol %u\n", (unsigned)ARG(0), h[i].kind, (unsigned)ARG(1), (unsigned)h[i].vol);
     if (ARG(1) && h[i].v) {
         if (h[i].kind == 1) {
-            rt_audio_lock();
+            rt_audio_lock_tag(__func__);
             music_rewind(h[i].v->ud);
             rt_audio_unlock();
         } else {
@@ -258,7 +258,7 @@ HLE(BASS_ChannelPlay)
     if (h[i].v) h[i].v->finished = 0;
     Music *m = music_of(i);
     if (m && m->set_order >= 0) { /* a copy put where another started just now: level with it (see Music) */
-        rt_audio_lock();
+        rt_audio_lock_tag(__func__);
         uint64_t ahead = 0;
         for (int k = 0; k < MAXH; k++) {
             Music *o = k != i && h[k].playing ? music_of(k) : NULL;
@@ -316,7 +316,7 @@ HLE(BASS_ChannelSetPosition)
     if (m) {
         if (rt_verbose) rt_log("[bass] music %05x -> order %u row %u\n", (unsigned)ARG(0), (unsigned)(pos & 0xffff),
                                (unsigned)((pos >> 16) & 0x7fff));
-        rt_audio_lock();
+        rt_audio_lock_tag(__func__);
         if (pos & 0x80000000u) {
             openmpt_module_set_position_order_row(m->mod, (int32_t)(pos & 0xffff), (int32_t)((pos >> 16) & 0x7fff));
             m->set_order = (int)(pos & 0xffff), m->set_row = (int)((pos >> 16) & 0x7fff);
@@ -340,7 +340,7 @@ HLE(BASS_ChannelSetPosition)
         rt_audio_unlock();
     } else if (h[i].kind == 2 && h[i].v) {
         Stream *st = h[i].v->ud;
-        rt_audio_lock();
+        rt_audio_lock_tag(__func__);
         stb_vorbis_seek(st->vf, pos / (2u * st->channels));
         st->have = 0;
         st->pos = 0;
@@ -355,12 +355,12 @@ HLE(BASS_ChannelGetPosition)
     uint64_t bytes = 0;
     Music *m = music_of(i);
     if (m) {
-        rt_audio_lock();
+        rt_audio_lock_tag(__func__);
         bytes = (uint64_t)(openmpt_module_get_position_seconds(m->mod) * RT_AUDIO_RATE) * 4;
         rt_audio_unlock();
     } else if (h[i].kind == 2 && h[i].v) {
         Stream *st = h[i].v->ud;
-        rt_audio_lock();
+        rt_audio_lock_tag(__func__);
         int64_t f = stb_vorbis_get_playback_sample_offset(st->vf);
         rt_audio_unlock();
         if (f > 0) bytes = (uint64_t)f * 2u * st->channels;
@@ -378,7 +378,7 @@ HLE(BASS_ChannelSetFlags)
     int i = idx(ARG(0));
     Music *m = music_of(i);
     if (m) {
-        rt_audio_lock();
+        rt_audio_lock_tag(__func__);
         openmpt_module_set_repeat_count(m->mod, (ARG(1) & 4) ? -1 : 0); /* BASS_MUSIC_LOOP */
         rt_audio_unlock();
     } else if (h[i].v) {
@@ -409,7 +409,7 @@ HLE(BASS_ChannelSlideAttributes)
         if (vol == -2) h[i].playing = 0, apply(i);
         RET(5, 1);
     }
-    rt_audio_lock();
+    rt_audio_lock_tag(__func__);
     v->slide_to = (float)target / 100.0f;
     v->slide_left = (int)((uint64_t)ms * RT_AUDIO_RATE / 1000);
     v->slide_stop = vol == -2;
@@ -500,7 +500,7 @@ HLE(BASS_MusicLoad)
         free_handle(hd);
         RET(6, 0);
     }
-    rt_audio_lock();
+    rt_audio_lock_tag(__func__);
     h[i].v->decode = music_decode;
     h[i].v->diag_source = 2;
     h[i].v->diag_rate = RT_AUDIO_RATE;
@@ -535,7 +535,7 @@ HLE(BASS_MusicGetAttribute)
     Music *m = music_of(idx(ARG(0)));
     uint32_t a = ARG(1), r = 0xffffffffu;
     if (!m) RET(2, r);
-    rt_audio_lock();
+    rt_audio_lock_tag(__func__);
     if (a == ATTRIB_AMPLIFY) r = m->amplify;
     else if (a == ATTRIB_PANSEP) r = m->pansep;
     else if (a == ATTRIB_PSCALER) r = m->pscaler;
@@ -552,7 +552,7 @@ HLE(BASS_MusicSetAttribute)
     Music *m = music_of(idx(ARG(0)));
     uint32_t a = ARG(1), v = ARG(2);
     if (!m) RET(3, 0xffffffffu);
-    rt_audio_lock();
+    rt_audio_lock_tag(__func__);
     if (a == ATTRIB_AMPLIFY) {
         /* BASS amplify is 0-100 with 50 as unity */
         m->amplify = v;
@@ -594,7 +594,7 @@ HLE(BASS_MusicGetOrderPosition)
 {
     Music *m = music_of(idx(ARG(0)));
     if (!m) RET(1, 0xffffffffu);
-    rt_audio_lock();
+    rt_audio_lock_tag(__func__);
     uint32_t order = (uint32_t)openmpt_module_get_current_order(m->mod);
     uint32_t row = (uint32_t)openmpt_module_get_current_row(m->mod) * m->pscaler;
     music_note_row(m); /* (a jump since the last block) */
@@ -673,7 +673,7 @@ HLE(BASS_StreamCreateFile)
     int i = idx(hd);
     h[i].v = rt_voice_new();
     if (h[i].v) {
-        rt_audio_lock();
+        rt_audio_lock_tag(__func__);
         h[i].v->decode = stream_decode;
         h[i].v->diag_source = 1;
         h[i].v->diag_rate = st->rate;
