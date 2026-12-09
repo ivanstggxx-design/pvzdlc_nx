@@ -498,6 +498,11 @@ HLE(MultiByteToWideChar)
     }
     RET(6, out);
 }
+HLE(lstrlenW)
+{
+    uint32_t s = ARG(0);
+    RET(1, s ? (uint32_t)rt_wlen(s) : 0);
+}
 HLE(WideCharToMultiByte)
 {
     uint32_t cp = ARG(0), src = ARG(2), dst = ARG(4), dlen = ARG(5), used = ARG(7);
@@ -1883,7 +1888,7 @@ const HleEntry hle_kernel32[] = {
     K(GetLocalTime), K(FileTimeToSystemTime), K(CompareFileTime), K(GetTimeZoneInformation), K(GetTickCount),
     K(GetTickCount64), K(QueryPerformanceCounter), K(QueryPerformanceFrequency), K(Sleep), K(SwitchToThread),
     K(GetACP), K(GetOEMCP), K(GetConsoleOutputCP), K(IsValidCodePage), K(GetCPInfo), K(MultiByteToWideChar),
-    K(WideCharToMultiByte), K(GetStringTypeW), K(LCMapStringW), K(LCMapStringEx), K(CompareStringW),
+    K(WideCharToMultiByte), K(lstrlenW), K(GetStringTypeW), K(LCMapStringW), K(LCMapStringEx), K(CompareStringW),
     K(CompareStringEx), K(GetLocaleInfoW), K(GetLocaleInfoEx), K(GetUserDefaultLCID), K(IsValidLocale),
     K(EnumSystemLocalesW), K(GetDateFormatW), K(GetTimeFormatW), K(GetProcessHeap), K(HeapAlloc), K(HeapFree),
     K(HeapReAlloc), K(HeapSize), K(HeapValidate), K(HeapQueryInformation), K(GlobalAlloc), K(GlobalFree),
