@@ -13,6 +13,9 @@
 
 typedef struct RtVoice {
     int used, playing, paused, loop, finished;
+    /* BASS-only source metadata for audio diagnostics: 1=OGG stream, 2=MO3 music. */
+    int diag_source;
+    uint32_t diag_rate, diag_channels;
     /* PCM source (DirectSound): host pointer into guest memory */
     const uint8_t *pcm;
     uint32_t bytes, block, rate, freq;
