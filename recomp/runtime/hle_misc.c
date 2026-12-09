@@ -14,10 +14,21 @@ HLE(timeBeginPeriod) { RET(1, 0); }
 HLE(timeEndPeriod) { RET(1, 0); }
 HLE(PlaySoundA) { RET(3, 1); }
 #define MMSYSERR_NODRIVER 6
+#define MMSYSERR_INVALPARAM 11
 HLE(mixerOpen) { RET(5, MMSYSERR_NODRIVER); }
 HLE(mixerClose) { RET(1, 0); }
-HLE(mixerGetDevCapsA) { RET(3, MMSYSERR_NODRIVER); }
-HLE(mixerGetDevCapsW) { RET(3, MMSYSERR_NODRIVER); }
+HLE(mixerGetDevCapsA)
+{
+    if (ARG(2) == 0) RET(3, 0); /* cbmxcaps == 0: successful size query, no copy */
+    if (ARG(1) == 0) RET(3, MMSYSERR_INVALPARAM);
+    RET(3, MMSYSERR_NODRIVER); /* Android runtime has no WinMM mixer device */
+}
+HLE(mixerGetDevCapsW)
+{
+    if (ARG(2) == 0) RET(3, 0);
+    if (ARG(1) == 0) RET(3, MMSYSERR_INVALPARAM);
+    RET(3, MMSYSERR_NODRIVER);
+}
 HLE(mixerGetLineInfoW) { RET(3, MMSYSERR_NODRIVER); }
 HLE(mixerGetLineControlsW) { RET(3, MMSYSERR_NODRIVER); }
 HLE(mixerGetControlDetailsW) { RET(3, MMSYSERR_NODRIVER); }
