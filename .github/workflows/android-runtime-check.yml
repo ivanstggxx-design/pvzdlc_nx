@@ -21,11 +21,14 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install Android NDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install NDK r27d
-        run: sdkmanager "ndk;27.2.12479018"
+      - name: Install Android NDK r27d
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null
+          "$sdkmanager" --install "ndk;27.2.12479018"
 
       - name: Fetch the pinned libopenmpt headers
         shell: bash
@@ -39,6 +42,7 @@ jobs:
           tar -xzf "$archive" --strip-components=1 -C recomp/third_party/libopenmpt
 
       - name: Compile Android audio runtime objects
+        shell: bash
         run: |
           set -euo pipefail
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
