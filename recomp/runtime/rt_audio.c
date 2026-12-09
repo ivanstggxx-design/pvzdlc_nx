@@ -211,16 +211,16 @@ void rt_audio_diag_poll(void)
     diag_clipped = diag_frames = diag_callbacks = 0;
     rt_audio_unlock();
 
-    rt_log("[audio-diag] active=%d logged=%d mixed_frames=%llu callbacks=%llu peak=%.1f clipped_samples=%llu\\n",
+    rt_log("[audio-diag] active=%d logged=%d mixed_frames=%llu callbacks=%llu peak=%.1f clipped_samples=%llu\n",
            active, saved, (unsigned long long)mixed_frames, (unsigned long long)callbacks,
            peak, (unsigned long long)clipped);
     for (int i = 0; i < saved; i++) {
         const VoiceSnapshot *s = &snapshots[i];
-        rt_log("[audio-diag] voice=%d source=%s rate=%u freq=%u bits=%d channels=%d block=%u bytes=%u pos=%.1f loop=%d vol=%.3f pan=%.3f/%.3f\\n",
+        rt_log("[audio-diag] voice=%d source=%s rate=%u freq=%u bits=%d channels=%d block=%u bytes=%u pos=%.1f loop=%d vol=%.3f pan=%.3f/%.3f\n",
                s->index, s->stream ? "stream" : "pcm", s->rate, s->freq,
                s->bits, s->channels, s->block, s->bytes, s->pos, s->loop,
                s->vol, s->pan_l, s->pan_r);
     }
     if (active > saved)
-        rt_log("[audio-diag] %d additional active voices omitted\\n", active - saved);
+        rt_log("[audio-diag] %d additional active voices omitted\n", active - saved);
 }
