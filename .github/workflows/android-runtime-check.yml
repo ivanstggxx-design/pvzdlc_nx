@@ -9,6 +9,7 @@ on:
       - "android/AndroidManifest.xml"
       - "android/java/**"
       - "recomp/runtime/**"
+      - "recomp/host/**"
       - "recomp/Makefile"
       - "recomp/third_party/libopenmpt_sources.txt"
       - ".github/workflows/android-runtime-check.yml"
