@@ -36,6 +36,7 @@ typedef struct RtVoice {
 RtVoice *rt_voice_new(void);
 void rt_voice_free(RtVoice *v);
 void rt_audio_lock(void);
+void rt_audio_lock_tag(const char *tag);
 void rt_audio_unlock(void);
 void rt_audio_mix(int16_t *out, int frames);
 void rt_audio_diag_poll(void);
