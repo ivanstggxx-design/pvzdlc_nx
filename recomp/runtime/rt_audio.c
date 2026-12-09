@@ -20,6 +20,8 @@ static uint64_t diag_clipped, diag_frames, diag_callbacks;
 static uint64_t diag_slow_callbacks, diag_max_wait_us, diag_max_mix_us;
 static uint64_t diag_max_hold_us;
 static const char *diag_max_hold_tag;
+static uint64_t diag_slow_voice_calls, diag_max_voice_us;
+static int diag_max_voice_index, diag_max_voice_source;
 static __thread const char *audio_lock_tag;
 static __thread uint64_t audio_lock_started_us;
 
@@ -168,8 +170,19 @@ void rt_audio_mix(int16_t *out, int frames)
         uint64_t t0 = audio_now_us();
         rt_audio_lock();
         uint64_t t1 = audio_now_us();
-        for (int k = 0; k < RT_MAX_VOICES; k++)
-            if (voices[k].used && voices[k].playing && !voices[k].paused) mix_voice(&voices[k], acc, n);
+        for (int k = 0; k < RT_MAX_VOICES; k++) {
+            if (voices[k].used && voices[k].playing && !voices[k].paused) {
+                uint64_t voice_start = audio_now_us();
+                mix_voice(&voices[k], acc, n);
+                uint64_t voice_us = audio_now_us() - voice_start;
+                if (voice_us > 2000ull) diag_slow_voice_calls++;
+                if (voice_us > diag_max_voice_us) {
+                    diag_max_voice_us = voice_us;
+                    diag_max_voice_index = k;
+                    diag_max_voice_source = voices[k].diag_source;
+                }
+            }
+        }
         /* Cheap callback-side counters only: all formatting and logging happens on the game thread. */
         float peak = 0.0f;
         uint64_t clipped = 0;
@@ -220,6 +233,8 @@ void rt_audio_diag_poll(void)
     float peak;
     uint64_t clipped, mixed_frames, callbacks;
     uint64_t slow_callbacks, max_wait_us, max_mix_us, max_hold_us;
+    uint64_t slow_voice_calls, max_voice_us;
+    int max_voice_index, max_voice_source;
     const char *max_hold_tag;
     rt_audio_lock();
     for (int i = 0; i < RT_MAX_VOICES; i++) {
@@ -255,17 +270,28 @@ void rt_audio_diag_poll(void)
     max_mix_us = diag_max_mix_us;
     max_hold_us = diag_max_hold_us;
     max_hold_tag = diag_max_hold_tag;
+    slow_voice_calls = diag_slow_voice_calls;
+    max_voice_us = diag_max_voice_us;
+    max_voice_index = diag_max_voice_index;
+    max_voice_source = diag_max_voice_source;
     diag_peak = 0.0f;
     diag_clipped = diag_frames = diag_callbacks = 0;
     diag_slow_callbacks = diag_max_wait_us = diag_max_mix_us = 0;
     diag_max_hold_us = 0;
     diag_max_hold_tag = NULL;
+    diag_slow_voice_calls = diag_max_voice_us = 0;
+    diag_max_voice_index = diag_max_voice_source = -1;
     rt_audio_unlock();
 
     if (slow_callbacks) {
         rt_log("[audio] SLOW MIX: callbacks=%llu max_wait=%.2fms max_mix=%.2fms frames=%llu\\n",
                (unsigned long long)slow_callbacks, max_wait_us / 1000.0, max_mix_us / 1000.0,
                (unsigned long long)mixed_frames);
+    }
+    if (slow_voice_calls || max_voice_us > 2000ull) {
+        rt_log("[audio] VOICE MIX: slow_calls=%llu max=%.2fms voice=%d source=%d (1=OGG,2=MO3)\\n",
+               (unsigned long long)slow_voice_calls, max_voice_us / 1000.0,
+               max_voice_index, max_voice_source);
     }
     if (max_hold_us > 1000ull) {
         rt_log("[audio] LOCK HOLDER: %s held %.2fms\\n",
