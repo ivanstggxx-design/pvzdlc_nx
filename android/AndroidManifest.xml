@@ -2,7 +2,7 @@
 <!-- Experimental Mixed Bag Android app: MixedBagSetupActivity imports the user's patched EXE and main.pak;
      GameActivity (SDL2's SDLActivity) runs the recompiled game from libmain.so. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.aks796.pvzdlc"
+    package="io.github.aks796.pvzdlc.mixedbag"
     android:installLocation="auto">
 
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
