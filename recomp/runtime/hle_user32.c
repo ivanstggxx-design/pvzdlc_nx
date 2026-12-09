@@ -387,6 +387,16 @@ HLE(GetCursorPos)
     g_wr32(ARG(0) + 4, (uint32_t)(rt_mouse_y + (w ? w->y : 0)));
     RET(1, 1);
 }
+HLE(SetCursorPos)
+{
+    rt_log("[hle] user32.dll!SetCursorPos called (stub) to %d, %d\n", (int32_t)ARG(0), (int32_t)ARG(1));
+    RET(2, 1);
+}
+HLE(VkKeyScanA)
+{
+    rt_log("[hle] user32.dll!VkKeyScanA called (stub) for char %d\n", ARG(0));
+    RET(1, 0xFFFFFFFF);
+}
 HLE(WindowFromPoint) { RET(2, rt_main_hwnd); }
 HLE(GetActiveWindow) { RET(0, rt_main_hwnd); }
 HLE(SetFocus) { RET(1, rt_main_hwnd); }
@@ -591,7 +601,7 @@ const HleEntry hle_user32[] = {
     U(SetWindowTextA), U(GetWindowTextA), U(GetClassNameA), U(EnumWindows), U(EnumChildWindows),
     U(GetSystemMetrics), U(SystemParametersInfoA), U(EnumDisplaySettingsA), U(ChangeDisplaySettingsA),
     U(RegisterWindowMessageA), U(LoadCursorA), U(LoadIconA), U(CreateCursor), U(DestroyCursor), U(SetCursor),
-    U(GetCursor), U(CreateCaret), U(DestroyCaret), U(ShowCaret), U(HideCaret), U(SetCaretPos), U(GetDC),
+    U(SetCursorPos), U(VkKeyScanA), U(GetCursor), U(CreateCaret), U(DestroyCaret), U(ShowCaret), U(HideCaret), U(SetCaretPos), U(GetDC),
     U(ReleaseDC), U(BeginPaint), U(EndPaint), U(FillRect), U(DrawTextExA), U(GetSysColorBrush), U(OffsetRect),
     U(MessageBoxA), U(MessageBoxW), U(DialogBoxIndirectParamA), U(EndDialog), U(GetDlgItem), U(OpenClipboard),
     U(CloseClipboard), U(EmptyClipboard), U(GetClipboardData), U(SetClipboardData),
