@@ -78,13 +78,13 @@ fi
 
 rm -rf "$W"
 mkdir -p "$W/resin" "$W/gen" "$W/classes" "$W/dex" "$W/assets" "$W/native/lib/arm64-v8a"
-# the icon: icons/mobile.png (the user's phone icon) at each launcher size
+# the dedicated Mixed Bag Android launcher icon at each density
 for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
     mkdir -p "$W/resin/mipmap-${d%%:*}"
     size="${d##*:}x${d##*:}"
     output="$W/resin/mipmap-${d%%:*}/ic_launcher.png"
     if command -v magick >/dev/null 2>&1; then
-        magick "$ROOT/icons/mobile.png" -resize "$size" "$output"
+        magick "$ROOT/icons/mixed-bag-android.svg" -resize "$size" "$output"
     elif command -v convert >/dev/null 2>&1; then
         convert "$ROOT/icons/mobile.png" -resize "$size" "$output"
     else
