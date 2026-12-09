@@ -597,9 +597,11 @@ HLE(FSOUND_Sample_Free)
     if (i < 0) RET(1, 0);
     RtVoice *old[FMOD_CHANNEL_COUNT]; int count = 0;
     rt_audio_lock();
-    for (int c = 0; c < FMOD_CHANNEL_COUNT; c++) {
-        if (fmod_channels[c] && fmod_channel_sample[c] == ARG(0)) {
-            old[count++] = fmod_channels[c]; fmod_channels[c] = NULL; fmod_channel_sample[c] = 0;
+    for (int channel_index = 0; channel_index < FMOD_CHANNEL_COUNT; channel_index++) {
+        if (fmod_channels[channel_index] && fmod_channel_sample[channel_index] == ARG(0)) {
+            old[count++] = fmod_channels[channel_index];
+            fmod_channels[channel_index] = NULL;
+            fmod_channel_sample[channel_index] = 0;
         }
     }
     rt_audio_unlock();
