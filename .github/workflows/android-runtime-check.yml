@@ -1,0 +1,53 @@
+name: Android runtime compile check
+
+on:
+  push:
+    branches:
+      - mixed-bag-android
+    paths:
+      - "recomp/runtime/**"
+      - "recomp/Makefile"
+      - "recomp/third_party/libopenmpt_sources.txt"
+      - ".github/workflows/android-runtime-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile-audio-runtime:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK r27d
+        run: sdkmanager "ndk;27.2.12479018"
+
+      - name: Fetch the pinned libopenmpt headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/libopenmpt-0.8.9.tar.gz"
+          curl --fail --location --retry 3 \
+            "https://lib.openmpt.org/files/libopenmpt/src/libopenmpt-0.8.9+release.makefile.tar.gz" \
+            --output "$archive"
+          mkdir -p recomp/third_party/libopenmpt
+          tar -xzf "$archive" --strip-components=1 -C recomp/third_party/libopenmpt
+
+      - name: Compile Android audio runtime objects
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          make -C recomp \
+            TARGET=android \
+            PROFILE=mixed-bag \
+            NDK="$ndk" \
+            NDK_HOST_TAG=linux-x86_64 \
+            build/android/hle_fmod.o \
+            build/android/rt_audio.o \
+            build/android/rt_vorbis.o
