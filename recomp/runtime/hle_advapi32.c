@@ -250,6 +250,19 @@ HLE(RegSetValueExA)
     pthread_mutex_unlock(&lock);
     RET(6, ERROR_SUCCESS);
 }
+HLE(RegSetValueExW)
+{
+    uint32_t hkey = ARG(0), type = ARG(3), data = ARG(4), len = ARG(5);
+    char key[256], name[128] = "";
+    if (!base_path(hkey, key, sizeof key)) RET(6, ERROR_INVALID_HANDLE);
+    if (ARG(1)) rt_w2u(ARG(1), name, sizeof name);
+    pthread_mutex_lock(&lock);
+    load();
+    set_val(key, name, type, G2H(data), len);
+    save();
+    pthread_mutex_unlock(&lock);
+    RET(6, ERROR_SUCCESS);
+}
 HLE(RegDeleteValueA)
 {
     char key[256], name[128] = "";
@@ -314,7 +327,7 @@ HLE(RegEnumKeyA)
 
 const HleEntry hle_advapi32[] = {
 #define A(n) {"advapi32.dll", #n, n}
-    A(RegOpenKeyExA), A(RegOpenKeyA), A(RegCreateKeyExA), A(RegCreateKeyExW), A(RegCloseKey), A(RegQueryValueExA), A(RegSetValueExA),
+    A(RegOpenKeyExA), A(RegOpenKeyA), A(RegCreateKeyExA), A(RegCreateKeyExW), A(RegCloseKey), A(RegQueryValueExA), A(RegSetValueExA), A(RegSetValueExW),
     A(RegDeleteValueA), A(RegDeleteKeyA), A(RegEnumKeyA),
 #undef A
     {NULL, NULL, NULL}};
