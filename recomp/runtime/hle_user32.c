@@ -394,7 +394,6 @@ HLE(SetCursorPos)
 }
 HLE(VkKeyScanA)
 {
-    rt_log("[hle] user32.dll!VkKeyScanA called (stub) for char %d\n", ARG(0));
     RET(1, 0xFFFFFFFF);
 }
 HLE(WindowFromPoint) { RET(2, rt_main_hwnd); }
