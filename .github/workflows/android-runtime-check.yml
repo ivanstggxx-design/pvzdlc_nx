@@ -67,7 +67,7 @@ jobs:
           mkdir -p recomp/third_party/libopenmpt
           tar -xzf "$archive" --strip-components=1 -C recomp/third_party/libopenmpt
 
-      - name: Compile Android audio runtime objects
+      - name: Compile Android runtime, platform, and audio library
         shell: bash
         run: |
           set -euo pipefail
@@ -88,4 +88,5 @@ jobs:
             build/android/gpu_gl.o \
             build/android/pad_input.o \
             build/android/overlay.o \
-            build/android/wide_art.o
+            build/android/wide_art.o \
+            build/android/libopenmpt.a
