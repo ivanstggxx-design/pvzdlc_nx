@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.res.AssetManager;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -92,7 +94,13 @@ public class MixedBagSetupActivity extends Activity {
         File d = gameDir();
         File exe = new File(d, "dlc_game.exe");
         File pak = new File(d, "main.pak");
-        return exe.isFile() && exe.length() > 4096 && pak.isFile() && pak.length() > 0;
+        boolean ready = exe.isFile() && exe.length() > 4096 && pak.isFile()
+                && pak.length() >= 16L * 1024L * 1024L;
+        if (!ready && pak.exists()) {
+            appendSetupLog("GAME_NOT_READY exeBytes=" + exe.length() + " pakBytes=" + pak.length()
+                    + " minimumPakBytes=16777216");
+        }
+        return ready;
     }
 
     private void show(String message, boolean canPick) {
@@ -113,38 +121,83 @@ public class MixedBagSetupActivity extends Activity {
         startActivityForResult(i, request);
     }
 
+    private void appendSetupLog(String message) {
+        File log = new File(gameDir(), "setup.log");
+        try (FileOutputStream out = new FileOutputStream(log, true)) {
+            String line = System.currentTimeMillis() + " " + message + "\\n";
+            out.write(line.getBytes("UTF-8"));
+            out.flush();
+        } catch (Exception ignored) { }
+    }
+
     private String copyOut(Uri uri, File destination) {
         File temp = new File(destination.getPath() + ".part");
+        String displayName = "unknown";
+        long expected = -1;
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE},
+                null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int nameCol = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                int sizeCol = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (nameCol >= 0) displayName = cursor.getString(nameCol);
+                if (sizeCol >= 0 && !cursor.isNull(sizeCol)) expected = cursor.getLong(sizeCol);
+            }
+        } catch (Exception e) {
+            appendSetupLog("METADATA_WARNING " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+
+        appendSetupLog("COPY_BEGIN target=" + destination.getName() + " source=" + displayName
+                + " declaredBytes=" + expected);
         try (InputStream in = getContentResolver().openInputStream(uri);
-             OutputStream out = new FileOutputStream(temp)) {
+             FileOutputStream out = new FileOutputStream(temp)) {
             if (in == null) {
                 temp.delete();
+                appendSetupLog("COPY_FAIL reason=input_stream_null source=" + displayName);
                 return "The selected file couldn't be opened.";
             }
             byte[] buf = new byte[1 << 20];
             long done = 0;
-            for (int n; (n = in.read(buf)) > 0;) {
+            for (int n; (n = in.read(buf)) != -1;) {
+                if (n == 0) continue;
                 out.write(buf, 0, n);
                 done += n;
-                final int progress = (int)Math.min(1000, done / (1 << 20));
+                final int progress = expected > 0
+                        ? (int)Math.min(1000L, done * 1000L / expected)
+                        : (int)Math.min(1000L, done / (1 << 20));
                 runOnUiThread(() -> bar.setProgress(progress));
             }
             out.flush();
-            if (temp.length() <= 0) {
+            out.getFD().sync();
+            long tempBytes = temp.length();
+            appendSetupLog("COPY_FINISHED source=" + displayName + " declaredBytes=" + expected
+                    + " copiedBytes=" + done + " tempBytes=" + tempBytes);
+            if (tempBytes <= 0 || done != tempBytes) {
                 temp.delete();
-                return "The selected file is empty.";
+                appendSetupLog("COPY_FAIL reason=temp_length_mismatch");
+                return "The copied file failed its size check. Please select the file again.";
+            }
+            if (expected >= 0 && done != expected) {
+                temp.delete();
+                appendSetupLog("COPY_FAIL reason=source_size_mismatch expected=" + expected + " actual=" + done);
+                return "The selected file was not copied completely (expected " + expected
+                        + " bytes, received " + done + "). Please select main.pak again.";
             }
             if (destination.exists() && !destination.delete()) {
                 temp.delete();
+                appendSetupLog("COPY_FAIL reason=old_destination_not_removable");
                 return "Couldn't replace the previous game file.";
             }
             if (!temp.renameTo(destination)) {
                 temp.delete();
+                appendSetupLog("COPY_FAIL reason=rename_failed");
                 return "Couldn't save the selected file in the app's game folder.";
             }
+            appendSetupLog("COPY_OK target=" + destination.getName() + " bytes=" + destination.length());
             return null;
         } catch (Exception e) {
             temp.delete();
+            appendSetupLog("COPY_EXCEPTION " + e.getClass().getSimpleName() + ": " + e.getMessage());
             return "The selected file couldn't be copied: " + e.getMessage();
         }
     }
@@ -227,10 +280,22 @@ public class MixedBagSetupActivity extends Activity {
                     err = "The executable couldn't be checked: " + e.getMessage();
                 }
             }
+            if (err == null && !exe) {
+                long copiedPakBytes = target.length();
+                appendSetupLog("PAK_VALIDATION bytes=" + copiedPakBytes);
+                if (copiedPakBytes < 16L * 1024L * 1024L) {
+                    err = "The selected main.pak is only " + copiedPakBytes
+                            + " bytes. The Mixed Bag package file should be about 113 MB. "
+                            + "The previous game file was kept; please select the 113 MB main.pak.";
+                    appendSetupLog("PAK_REJECTED bytes=" + copiedPakBytes);
+                }
+            }
             final String message = err;
             runOnUiThread(() -> {
                 if (message != null) {
-                    show(message + "\n\n" + INSTRUCTIONS, true);
+                    show(message + "\\n\\n" + INSTRUCTIONS, true);
+                    pick.setText(exe ? "Choose Mixed Bag EXE" : "Choose main.pak");
+                    pick.setOnClickListener(v -> choose(exe ? PICK_EXE : PICK_PAK));
                 } else if (exe) {
                     show("Executable copied. Now choose the Mixed Bag main.pak file.", true);
                     pick.setText("Choose main.pak");
