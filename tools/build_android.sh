@@ -86,7 +86,7 @@ for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
     if command -v magick >/dev/null 2>&1; then
         magick "$ROOT/icons/mixed-bag-android.svg" -resize "$size" "$output"
     elif command -v convert >/dev/null 2>&1; then
-        convert "$ROOT/icons/mobile.png" -resize "$size" "$output"
+        convert "$ROOT/icons/mixed-bag-android.svg" -resize "$size" "$output"
     else
         echo "ImageMagick is required (magick or convert command)." >&2
         exit 1
