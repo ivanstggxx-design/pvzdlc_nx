@@ -30,6 +30,13 @@ jobs:
           "$sdkmanager" --licenses < <(yes)
           "$sdkmanager" --install "ndk;27.2.12479018"
 
+      - name: Install SDL2 development headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes libsdl2-dev
+
       - name: Fetch the pinned libopenmpt headers
         shell: bash
         run: |
@@ -54,4 +61,12 @@ jobs:
             PROFILE=mixed-bag \
             NDK="$ndk" \
             NDK_HOST_TAG=linux-x86_64 \
-            "${runtime_objects[@]}"
+            SDL2_SRC=/usr \
+            "${runtime_objects[@]}" \
+            build/android/main_posix.o \
+            build/android/mixed_bag_compat.o \
+            build/android/platform_sdl.o \
+            build/android/gpu_gl.o \
+            build/android/pad_input.o \
+            build/android/overlay.o \
+            build/android/wide_art.o
