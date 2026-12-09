@@ -1068,6 +1068,16 @@ void rt_platform_poll(void)
         }
     }
 #ifdef __ANDROID__
-    if (SDL_IsTextInputActive() && !game_focused_edit()) SDL_StopTextInput(); /* (the name box went) */
+    /* A touch queues WM_LBUTTONDOWN; the game sets EditWidget focus only after dispatching it.
+     * Start the Android IME on the following poll, once that focus actually exists. Checking only
+     * in touch_at() is too early on the first tap, so the keyboard would never appear. */
+    if (game_focused_edit()) {
+        if (!SDL_IsTextInputActive()) {
+            rt_log("[sdl] focused edit widget; starting Android text input\\n");
+            SDL_StartTextInput();
+        }
+    } else if (SDL_IsTextInputActive()) {
+        SDL_StopTextInput(); /* (the name box went) */
+    }
 #endif
 }
