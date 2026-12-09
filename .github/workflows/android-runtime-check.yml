@@ -30,12 +30,27 @@ jobs:
           "$sdkmanager" --licenses < <(yes)
           "$sdkmanager" --install "ndk;27.2.12479018"
 
-      - name: Install SDL2 development headers
+      - name: Install SDL2 build tools
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install --yes libsdl2-dev
+          sudo apt-get install --yes cmake ninja-build
+
+      - name: Configure SDL2 for Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          sdl="$RUNNER_TEMP/SDL2-2.32.10"
+          git clone --depth 1 --branch release-2.32.10 https://github.com/libsdl-org/SDL.git "$sdl"
+          cmake -G Ninja -S "$sdl" -B "$RUNNER_TEMP/sdl-build" \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
+            -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF
+          cmake --build "$RUNNER_TEMP/sdl-build" --parallel 2
+          cp "$RUNNER_TEMP/sdl-build/include/SDL_config.h" "$sdl/include/SDL_config.h"
+          echo "SDL2_SRC=$sdl" >> "$GITHUB_ENV"
 
       - name: Fetch the pinned libopenmpt headers
         shell: bash
