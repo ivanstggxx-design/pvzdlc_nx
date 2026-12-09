@@ -90,3 +90,28 @@ jobs:
             build/android/overlay.o \
             build/android/wide_art.o \
             build/android/libopenmpt.a
+
+      # Configure PVZ_EXE_URL and PVZ_EXE_SHA256 as repository Actions secrets.
+      # The URL should be a short-lived, read-only download URL for the patched game EXE.
+      # Generated game C stays on this ephemeral runner and is never uploaded as an artifact.
+      - name: Generate Mixed Bag game C from private EXE
+        if: ${{ secrets.PVZ_EXE_URL != '' && secrets.PVZ_EXE_SHA256 != '' }}
+        shell: bash
+        env:
+          PVZ_EXE_URL: ${{ secrets.PVZ_EXE_URL }}
+          PVZ_EXE_SHA256: ${{ secrets.PVZ_EXE_SHA256 }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$PVZ_EXE_URL"
+          exe="$RUNNER_TEMP/mixed_bag_game.exe"
+          curl --fail --location --silent --show-error --retry 2 "$PVZ_EXE_URL" --output "$exe"
+          printf '%s  %s\n' "$PVZ_EXE_SHA256" "$exe" | sha256sum --check --status
+          python3 -m pip install --disable-pip-version-check --user capstone pefile
+          cd recomp/tools
+          PYTHONPATH="$HOME/.local/lib/python3.12/site-packages" \
+            PVZ_RECOMP_PROFILE=mixed-bag \
+            python3 -m x86recomp "$exe" ../gen
+          test -s ../gen/dispatch.c
+          test -s ../gen/imports.c
+          test -s ../gen/funcs.h
+          echo "Mixed Bag game C generation completed; EXE and generated sources remain on this runner only."
