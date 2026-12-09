@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
+#include <time.h>
 
 #include "rt_audio.h"
 
@@ -167,6 +168,13 @@ static void music_log(const char *message, void *user)
     if (rt_verbose) rt_log("[openmpt] %s\n", message);
 }
 
+static uint64_t bass_diag_now_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000ull;
+}
+
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
 static uint32_t new_handle(int kind)
@@ -314,9 +322,16 @@ HLE(BASS_ChannelSetPosition)
     uint32_t pos = ARG(1);
     Music *m = music_of(i);
     if (m) {
-        if (rt_verbose) rt_log("[bass] music %05x -> order %u row %u\n", (unsigned)ARG(0), (unsigned)(pos & 0xffff),
+        /* Break down the lock holder to find which operation causes audio-thread stalls. */
+        static uint64_t report_us, calls, wait_total, wait_max;
+        static uint64_t seek_total, seek_max, volume_total, volume_max, decode_total, decode_max, held_total, held_max;
+        uint64_t call_start = bass_diag_now_us();
+        if (rt_verbose) rt_log("[bass] music %05x -> order %u row %u\\n", (unsigned)ARG(0), (unsigned)(pos & 0xffff),
                                (unsigned)((pos >> 16) & 0x7fff));
         rt_audio_lock_tag(__func__);
+        uint64_t lock_start = bass_diag_now_us();
+        uint64_t wait = lock_start - call_start;
+        uint64_t stage_start = lock_start;
         if (pos & 0x80000000u) {
             openmpt_module_set_position_order_row(m->mod, (int32_t)(pos & 0xffff), (int32_t)((pos >> 16) & 0x7fff));
             m->set_order = (int)(pos & 0xffff), m->set_row = (int)((pos >> 16) & 0x7fff);
@@ -324,20 +339,42 @@ HLE(BASS_ChannelSetPosition)
             openmpt_module_set_position_seconds(m->mod, (double)pos / (RT_AUDIO_RATE * 4.0));
             m->set_order = m->set_row = -1;
         }
+        uint64_t seek_us = bass_diag_now_us() - stage_start;
         m->played = 0;
+        stage_start = bass_diag_now_us();
         music_keep_channel_volumes(m);
-        /* the row it lands on takes effect now, as BASS's jump does: its tempo / speed commands with it. libopenmpt
-         * applies a row as it plays it, so the tempo read straight after a jump was the module's header one (183):
-         * Lawn's Music reads the main copy's BPM right after it starts a tune and holds the drums / hi-hats copies
-         * at it (BPM nudges every frame), while the main copy played at its tune's own (Grasswalk 115): the copies
-         * raced rows ahead, off the beat once a horde faded them in. One frame played (every copy alike). */
+        uint64_t volume_us = bass_diag_now_us() - stage_start;
+        /* The row it lands on takes effect now: decode one frame to apply its tempo/speed commands. */
+        stage_start = bass_diag_now_us();
         {
             int16_t one[2];
             music_decode(m, one, 1);
         }
-        if (getenv("RT_BASS_VOL_LOG") && m->has_ia) rt_log("[bassvol] %05x after the jump: chan 29 volume %.2f\n", (unsigned)ARG(0), m->ia.get_channel_volume(m->ext, 29));
+        uint64_t decode_us = bass_diag_now_us() - stage_start;
+        if (getenv("RT_BASS_VOL_LOG") && m->has_ia) rt_log("[bassvol] %05x after the jump: chan 29 volume %.2f\\n", (unsigned)ARG(0), m->ia.get_channel_volume(m->ext, 29));
         h[i].v->finished = 0;
         rt_audio_unlock();
+        uint64_t total_us = bass_diag_now_us() - call_start;
+        calls++;
+        wait_total += wait; if (wait > wait_max) wait_max = wait;
+        seek_total += seek_us; if (seek_us > seek_max) seek_max = seek_us;
+        volume_total += volume_us; if (volume_us > volume_max) volume_max = volume_us;
+        decode_total += decode_us; if (decode_us > decode_max) decode_max = decode_us;
+        held_total += total_us - wait; if (total_us - wait > held_max) held_max = total_us - wait;
+        uint64_t now = bass_diag_now_us();
+        if (!report_us) report_us = now;
+        if (now - report_us >= 5000000ull) {
+            rt_log("[bassdiag] SetPosition calls=%llu wait avg/max=%.2f/%.2fms seek=%.2f/%.2fms volumes=%.2f/%.2fms decode1=%.2f/%.2fms held=%.2f/%.2fms\\n",
+                   (unsigned long long)calls,
+                   calls ? (double)wait_total / calls / 1000.0 : 0.0, wait_max / 1000.0,
+                   calls ? (double)seek_total / calls / 1000.0 : 0.0, seek_max / 1000.0,
+                   calls ? (double)volume_total / calls / 1000.0 : 0.0, volume_max / 1000.0,
+                   calls ? (double)decode_total / calls / 1000.0 : 0.0, decode_max / 1000.0,
+                   calls ? (double)held_total / calls / 1000.0 : 0.0, held_max / 1000.0);
+            report_us = now;
+            calls = wait_total = wait_max = seek_total = seek_max = volume_total = volume_max = 0;
+            decode_total = decode_max = held_total = held_max = 0;
+        }
     } else if (h[i].kind == 2 && h[i].v) {
         Stream *st = h[i].v->ud;
         rt_audio_lock_tag(__func__);
