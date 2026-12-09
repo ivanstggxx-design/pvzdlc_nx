@@ -206,3 +206,4 @@ jobs:
           path: release/PvZ_Mixed_Bag_Android_Beta2.5.3.apk
           if-no-files-found: error
           retention-days: 7
+# Trigger Android runtime build for the lstrlenW fix.
