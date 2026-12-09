@@ -16,6 +16,7 @@ HLE(PlaySoundA) { RET(3, 1); }
 #define MMSYSERR_NODRIVER 6
 HLE(mixerOpen) { RET(5, MMSYSERR_NODRIVER); }
 HLE(mixerClose) { RET(1, 0); }
+HLE(mixerGetDevCapsA) { RET(3, MMSYSERR_NODRIVER); }
 HLE(mixerGetDevCapsW) { RET(3, MMSYSERR_NODRIVER); }
 HLE(mixerGetLineInfoW) { RET(3, MMSYSERR_NODRIVER); }
 HLE(mixerGetLineControlsW) { RET(3, MMSYSERR_NODRIVER); }
@@ -146,7 +147,7 @@ const HleEntry hle_misc[] = {
     {"winmm.dll", "timeGetTime", timeGetTime}, {"winmm.dll", "timeBeginPeriod", timeBeginPeriod},
     {"winmm.dll", "timeEndPeriod", timeEndPeriod}, {"winmm.dll", "PlaySoundA", PlaySoundA},
     {"winmm.dll", "mixerOpen", mixerOpen}, {"winmm.dll", "mixerClose", mixerClose},
-    {"winmm.dll", "mixerGetDevCapsW", mixerGetDevCapsW}, {"winmm.dll", "mixerGetLineInfoW", mixerGetLineInfoW},
+    {"winmm.dll", "mixerGetDevCapsA", mixerGetDevCapsA}, {"winmm.dll", "mixerGetDevCapsW", mixerGetDevCapsW}, {"winmm.dll", "mixerGetLineInfoW", mixerGetLineInfoW},
     {"winmm.dll", "mixerGetLineControlsW", mixerGetLineControlsW},
     {"winmm.dll", "mixerGetControlDetailsW", mixerGetControlDetailsW},
     {"winmm.dll", "mixerSetControlDetails", mixerSetControlDetails},
