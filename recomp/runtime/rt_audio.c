@@ -165,8 +165,8 @@ void rt_audio_mix(int16_t *out, int frames)
 void rt_audio_diag_poll(void)
 {
     typedef struct {
-        int index, stream, loop, bits, channels;
-        uint32_t rate, freq, bytes, block;
+        int index, stream, loop, bits, channels, source, source_channels;
+        uint32_t rate, freq, bytes, block, source_rate;
         double pos;
         float vol, pan_l, pan_r;
     } VoiceSnapshot;
@@ -174,7 +174,7 @@ void rt_audio_diag_poll(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     uint64_t now = (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000ull;
-    if (last_report_us && now - last_report_us < 5000000ull) return;
+    if (last_report_us && now - last_report_us < 1000000ull) return;
     last_report_us = now;
 
     VoiceSnapshot snapshots[16];
@@ -190,6 +190,9 @@ void rt_audio_diag_poll(void)
             VoiceSnapshot *s = &snapshots[saved++];
             s->index = i;
             s->stream = v->decode != NULL;
+            s->source = v->diag_source;
+            s->source_rate = v->diag_rate;
+            s->source_channels = v->diag_channels;
             s->loop = v->loop;
             s->bits = v->bits;
             s->channels = v->channels;
