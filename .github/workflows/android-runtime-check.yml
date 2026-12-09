@@ -174,3 +174,34 @@ jobs:
           test -s ../gen/imports.c
           test -s ../gen/funcs.h
           echo "Mixed Bag game C generation completed; EXE and generated sources remain on this runner only."
+
+
+      - name: Install Android APK packaging tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes imagemagick rsync
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --install "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Build signed Mixed Bag Android APK
+        shell: bash
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+          TOOLCHAIN: ${{ runner.temp }}
+          PVZ_RECOMP_PROFILE: mixed-bag
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          bash tools/build_android.sh "Beta 2.5.3" 28
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PvZ-Mixed-Bag-Android-Beta-2.5.3
+          path: release/PvZ_Mixed_Bag_Android_Beta2.5.3.apk
+          if-no-files-found: error
+          retention-days: 7

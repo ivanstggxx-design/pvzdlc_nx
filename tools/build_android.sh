@@ -83,7 +83,11 @@ for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
     mkdir -p "$W/resin/mipmap-${d%%:*}"
     magick "$ROOT/icons/mobile.png" -resize "${d##*:}x${d##*:}" "$W/resin/mipmap-${d%%:*}/ic_launcher.png"
 done
-rsync -a --exclude .DS_Store --exclude '*.off' "$ROOT/gamedata/wide/" "$W/assets/wide/"
+if [ -d "$ROOT/gamedata/wide" ]; then
+    rsync -a --exclude .DS_Store --exclude '*.off' "$ROOT/gamedata/wide/" "$W/assets/wide/"
+else
+    echo "Optional wide-art directory is absent; packaging without bundled wide-art assets."
+fi
 
 "$BT/aapt2" compile --dir "$W/resin" -o "$W/res.zip"
 "$BT/aapt2" link -I "$JAR" --manifest "$ROOT/android/AndroidManifest.xml" -o "$W/base.apk" --java "$W/gen" \
