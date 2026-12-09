@@ -29,6 +29,21 @@ HLE(mixerGetDevCapsW)
     if (ARG(1) == 0) RET(3, MMSYSERR_INVALPARAM);
     RET(3, MMSYSERR_NODRIVER);
 }
+HLE(mixerGetLineInfoA)
+{
+    rt_log("[hle] winmm.dll!mixerGetLineInfoA called (stub)\\n");
+    RET(3, MMSYSERR_INVALPARAM);
+}
+HLE(mixerGetControlDetailsA)
+{
+    rt_log("[hle] winmm.dll!mixerGetControlDetailsA called (stub)\\n");
+    RET(3, MMSYSERR_INVALPARAM);
+}
+HLE(mixerGetLineControlsA)
+{
+    rt_log("[hle] winmm.dll!mixerGetLineControlsA called (stub)\\n");
+    RET(3, MMSYSERR_INVALPARAM);
+}
 HLE(mixerGetLineInfoW) { RET(3, MMSYSERR_NODRIVER); }
 HLE(mixerGetLineControlsW) { RET(3, MMSYSERR_NODRIVER); }
 HLE(mixerGetControlDetailsW) { RET(3, MMSYSERR_NODRIVER); }
@@ -158,9 +173,10 @@ const HleEntry hle_misc[] = {
     {"winmm.dll", "timeGetTime", timeGetTime}, {"winmm.dll", "timeBeginPeriod", timeBeginPeriod},
     {"winmm.dll", "timeEndPeriod", timeEndPeriod}, {"winmm.dll", "PlaySoundA", PlaySoundA},
     {"winmm.dll", "mixerOpen", mixerOpen}, {"winmm.dll", "mixerClose", mixerClose},
-    {"winmm.dll", "mixerGetDevCapsA", mixerGetDevCapsA}, {"winmm.dll", "mixerGetDevCapsW", mixerGetDevCapsW}, {"winmm.dll", "mixerGetLineInfoW", mixerGetLineInfoW},
-    {"winmm.dll", "mixerGetLineControlsW", mixerGetLineControlsW},
-    {"winmm.dll", "mixerGetControlDetailsW", mixerGetControlDetailsW},
+    {"winmm.dll", "mixerGetDevCapsA", mixerGetDevCapsA}, {"winmm.dll", "mixerGetDevCapsW", mixerGetDevCapsW},
+    {"winmm.dll", "mixerGetLineInfoA", mixerGetLineInfoA}, {"winmm.dll", "mixerGetLineInfoW", mixerGetLineInfoW},
+    {"winmm.dll", "mixerGetLineControlsA", mixerGetLineControlsA}, {"winmm.dll", "mixerGetLineControlsW", mixerGetLineControlsW},
+    {"winmm.dll", "mixerGetControlDetailsA", mixerGetControlDetailsA}, {"winmm.dll", "mixerGetControlDetailsW", mixerGetControlDetailsW},
     {"winmm.dll", "mixerSetControlDetails", mixerSetControlDetails},
     {"ole32.dll", "CoInitialize", CoInitialize}, {"ole32.dll", "CoCreateInstance", CoCreateInstance},
     {"oleaut32.dll", "SysAllocString", SysAllocString}, {"oleaut32.dll", "SysFreeString", SysFreeString},
