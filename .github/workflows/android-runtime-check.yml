@@ -187,14 +187,12 @@ jobs:
 
       - name: Build signed Mixed Bag Android APK
         shell: bash
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
-          TOOLCHAIN: ${{ runner.temp }}
-          PVZ_RECOMP_PROFILE: mixed-bag
         run: |
           set -euo pipefail
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:?ANDROID_HOME is not set on this runner}"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          export TOOLCHAIN="$RUNNER_TEMP"
+          export PVZ_RECOMP_PROFILE=mixed-bag
           mkdir -p release
           bash tools/build_android.sh "Beta 2.5.3" 28
 
