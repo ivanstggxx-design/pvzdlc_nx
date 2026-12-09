@@ -17,6 +17,14 @@ static float master = 1.0f;
 /* Aggregated in the SDL audio callback; consumed and logged by rt_audio_diag_poll(). */
 static float diag_peak;
 static uint64_t diag_clipped, diag_frames, diag_callbacks;
+static uint64_t diag_slow_callbacks, diag_max_wait_us, diag_max_mix_us;
+
+static uint64_t audio_now_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000ull;
+}
 
 void rt_audio_lock(void) { pthread_mutex_lock(&lock); }
 void rt_audio_unlock(void) { pthread_mutex_unlock(&lock); }
@@ -135,7 +143,9 @@ void rt_audio_mix(int16_t *out, int frames)
     while (frames > 0) {
         int n = frames > 4096 ? 4096 : frames;
         memset(acc, 0, sizeof(float) * 2 * (size_t)n);
+        uint64_t t0 = audio_now_us();
         rt_audio_lock();
+        uint64_t t1 = audio_now_us();
         for (int k = 0; k < RT_MAX_VOICES; k++)
             if (voices[k].used && voices[k].playing && !voices[k].paused) mix_voice(&voices[k], acc, n);
         /* Cheap callback-side counters only: all formatting and logging happens on the game thread. */
@@ -146,6 +156,12 @@ void rt_audio_mix(int16_t *out, int frames)
             if (a > peak) peak = a;
             if (a > 32767.0f) clipped++;
         }
+        uint64_t t2 = audio_now_us();
+        uint64_t wait_us = t1 - t0;
+        uint64_t mix_us = t2 - t1;
+        if (wait_us > diag_max_wait_us) diag_max_wait_us = wait_us;
+        if (mix_us > diag_max_mix_us) diag_max_mix_us = mix_us;
+        if (wait_us + mix_us > 10000ull) diag_slow_callbacks++;
         if (peak > diag_peak) diag_peak = peak;
         diag_clipped += clipped;
         diag_frames += (uint64_t)n;
@@ -181,6 +197,7 @@ void rt_audio_diag_poll(void)
     int active = 0, saved = 0;
     float peak;
     uint64_t clipped, mixed_frames, callbacks;
+    uint64_t slow_callbacks, max_wait_us, max_mix_us;
     rt_audio_lock();
     for (int i = 0; i < RT_MAX_VOICES; i++) {
         RtVoice *v = &voices[i];
@@ -210,9 +227,19 @@ void rt_audio_diag_poll(void)
     clipped = diag_clipped;
     mixed_frames = diag_frames;
     callbacks = diag_callbacks;
+    slow_callbacks = diag_slow_callbacks;
+    max_wait_us = diag_max_wait_us;
+    max_mix_us = diag_max_mix_us;
     diag_peak = 0.0f;
     diag_clipped = diag_frames = diag_callbacks = 0;
+    diag_slow_callbacks = diag_max_wait_us = diag_max_mix_us = 0;
     rt_audio_unlock();
+
+    if (slow_callbacks) {
+        rt_log("[audio] SLOW MIX: callbacks=%llu max_wait=%.2fms max_mix=%.2fms frames=%llu\\n",
+               (unsigned long long)slow_callbacks, max_wait_us / 1000.0, max_mix_us / 1000.0,
+               (unsigned long long)mixed_frames);
+    }
 
     for (int i = 0; i < saved; i++) {
         const VoiceSnapshot *s = &snapshots[i];
