@@ -47,8 +47,8 @@ jobs:
           set -euo pipefail
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
           test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
-          mapfile -t runtime_objects < <(find recomp/runtime -maxdepth 1 -type f -name '*.c' -printf '%f\\n' | sort | sed 's/\\.c$/.o/' | sed 's#^#build/android/#')
-          printf 'Compiling %s runtime objects\\n' "${#runtime_objects[@]}"
+          mapfile -t runtime_objects < <(find recomp/runtime -maxdepth 1 -type f -name '*.c' -printf '%f\n' | sort | sed 's/\.c$/.o/' | sed 's#^#build/android/#')
+          printf 'Compiling %s runtime objects\n' "\${#runtime_objects[@]}"
           make -C recomp \
             TARGET=android \
             PROFILE=mixed-bag \
