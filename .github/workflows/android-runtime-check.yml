@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${PVZ_EXE_URL:-}" || -z "${PVZ_EXE_SHA256:-}" ]]; then
-            echo "PVZ_EXE_URL or PVZ_EXE_SHA256 is not configured; skipping private EXE generation."
+            echo "Private EXE inputs are not configured; skipping game-code generation."
             exit 0
           fi
           echo "::add-mask::$PVZ_EXE_URL"
