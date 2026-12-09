@@ -7,6 +7,7 @@ on:
     paths:
       - "tools/build_android.sh"
       - "android/AndroidManifest.xml"
+      - "android/java/**"
       - "recomp/runtime/**"
       - "recomp/Makefile"
       - "recomp/third_party/libopenmpt_sources.txt"
