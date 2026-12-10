@@ -9,6 +9,7 @@
  * to <game>/shots/frame_NNNNN.png (headless or not). */
 #include <SDL.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #ifdef __APPLE__
 #include <mach/mach.h>
 #include <mach/mach_time.h>
@@ -539,11 +540,63 @@ static void write_png(const char *path, const uint8_t *px, int w, int h, int pit
     free(z);
 }
 
-/* ---- audio: SDL playback, or RT_WAV=<file> to record the mix in real time ---- */
+/* ---- audio: the mixer runs ahead of SDL in a small lock-free PCM ring ---- */
+#define AUDIO_RING_FRAMES 8192u
+#define AUDIO_MIX_CHUNK 256
+#define AUDIO_RING_TARGET 4096u
+static int16_t audio_ring[AUDIO_RING_FRAMES * 2];
+static atomic_uint audio_ring_read;
+static atomic_uint audio_ring_write;
+static int audio_mix_thread_active;
+
+static void *audio_mix_thread(void *arg)
+{
+    (void)arg;
+    rt_platform_thread_start();
+    int16_t chunk[AUDIO_MIX_CHUNK * 2];
+    for (;;) {
+        unsigned read = atomic_load_explicit(&audio_ring_read, memory_order_acquire);
+        unsigned write = atomic_load_explicit(&audio_ring_write, memory_order_relaxed);
+        unsigned queued = write - read;
+        if (queued <= AUDIO_RING_TARGET - AUDIO_MIX_CHUNK) {
+            rt_audio_mix(chunk, AUDIO_MIX_CHUNK);
+            unsigned slot = write & (AUDIO_RING_FRAMES - 1u);
+            unsigned first = AUDIO_RING_FRAMES - slot;
+            if (first > AUDIO_MIX_CHUNK) first = AUDIO_MIX_CHUNK;
+            memcpy(audio_ring + slot * 2u, chunk, first * 2u * sizeof(int16_t));
+            if (first < AUDIO_MIX_CHUNK)
+                memcpy(audio_ring, chunk + first * 2u,
+                       (AUDIO_MIX_CHUNK - first) * 2u * sizeof(int16_t));
+            atomic_store_explicit(&audio_ring_write, write + AUDIO_MIX_CHUNK, memory_order_release);
+        } else {
+            usleep(1000);
+        }
+    }
+    return NULL;
+}
+
 static void audio_cb(void *ud, Uint8 *stream, int len)
 {
     (void)ud;
-    rt_audio_mix((int16_t *)stream, len / 4);
+    int frames = len / 4;
+    if (!audio_mix_thread_active) {
+        rt_audio_mix((int16_t *)stream, frames);
+        return;
+    }
+    unsigned read = atomic_load_explicit(&audio_ring_read, memory_order_relaxed);
+    unsigned write = atomic_load_explicit(&audio_ring_write, memory_order_acquire);
+    unsigned available = write - read;
+    unsigned take = available < (unsigned)frames ? available : (unsigned)frames;
+    unsigned slot = read & (AUDIO_RING_FRAMES - 1u);
+    unsigned first = AUDIO_RING_FRAMES - slot;
+    if (first > take) first = take;
+    if (first)
+        memcpy(stream, audio_ring + slot * 2u, first * 2u * sizeof(int16_t));
+    if (first < take)
+        memcpy(stream + first * 4, audio_ring, (take - first) * 2u * sizeof(int16_t));
+    if (take < (unsigned)frames)
+        memset(stream + take * 4, 0, ((unsigned)frames - take) * 4u);
+    atomic_store_explicit(&audio_ring_read, read + take, memory_order_release);
 }
 static void *wav_thread(void *arg)
 {
@@ -590,7 +643,18 @@ static void audio_init(void)
     want.samples = 1024;
     want.callback = audio_cb;
     SDL_AudioDeviceID dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-    if (dev) SDL_PauseAudioDevice(dev, 0);
+    if (dev) {
+        pthread_t mixer;
+        if (pthread_create(&mixer, NULL, audio_mix_thread, NULL) == 0) {
+            pthread_detach(mixer);
+            audio_mix_thread_active = 1;
+            rt_log("[audio] background mixer enabled (%.1f ms prebuffer target)\\n",
+                   1000.0 * AUDIO_RING_TARGET / 44100.0);
+        } else {
+            rt_log("[audio] background mixer unavailable; using direct SDL mixing\\n");
+        }
+        SDL_PauseAudioDevice(dev, 0);
+    }
     else rt_log("[sdl] no audio: %s\n", SDL_GetError());
 }
 
