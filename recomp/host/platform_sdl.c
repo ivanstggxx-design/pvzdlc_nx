@@ -547,6 +547,9 @@ static void write_png(const char *path, const uint8_t *px, int w, int h, int pit
 static int16_t audio_ring[AUDIO_RING_FRAMES * 2];
 static atomic_uint audio_ring_read;
 static atomic_uint audio_ring_write;
+static atomic_uint audio_underrun_callbacks;
+static atomic_uint audio_underrun_frames;
+static atomic_uint audio_min_queued;
 static int audio_mix_thread_active;
 
 static void *audio_mix_thread(void *arg)
@@ -554,7 +557,17 @@ static void *audio_mix_thread(void *arg)
     (void)arg;
     rt_platform_thread_start();
     int16_t chunk[AUDIO_MIX_CHUNK * 2];
+    uint64_t last_report = now_us();
     for (;;) {
+        uint64_t report_now = now_us();
+        if (report_now - last_report >= 1000000ull) {
+            unsigned underruns = atomic_exchange_explicit(&audio_underrun_callbacks, 0, memory_order_relaxed);
+            unsigned missing = atomic_exchange_explicit(&audio_underrun_frames, 0, memory_order_relaxed);
+            unsigned min_queued = atomic_exchange_explicit(&audio_min_queued, AUDIO_RING_FRAMES, memory_order_relaxed);
+            rt_log("[audio] RING: underruns=%u missing_frames=%u min_queued=%u\\n",
+                   underruns, missing, min_queued);
+            last_report = report_now;
+        }
         unsigned read = atomic_load_explicit(&audio_ring_read, memory_order_acquire);
         unsigned write = atomic_load_explicit(&audio_ring_write, memory_order_relaxed);
         unsigned queued = write - read;
@@ -586,7 +599,15 @@ static void audio_cb(void *ud, Uint8 *stream, int len)
     unsigned read = atomic_load_explicit(&audio_ring_read, memory_order_relaxed);
     unsigned write = atomic_load_explicit(&audio_ring_write, memory_order_acquire);
     unsigned available = write - read;
+    unsigned previous_min = atomic_load_explicit(&audio_min_queued, memory_order_relaxed);
+    while (available < previous_min &&
+           !atomic_compare_exchange_weak_explicit(&audio_min_queued, &previous_min, available,
+                                                   memory_order_relaxed, memory_order_relaxed)) {}
     unsigned take = available < (unsigned)frames ? available : (unsigned)frames;
+    if (take < (unsigned)frames) {
+        atomic_fetch_add_explicit(&audio_underrun_callbacks, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&audio_underrun_frames, (unsigned)frames - take, memory_order_relaxed);
+    }
     unsigned slot = read & (AUDIO_RING_FRAMES - 1u);
     unsigned first = AUDIO_RING_FRAMES - slot;
     if (first > take) first = take;
@@ -644,6 +665,9 @@ static void audio_init(void)
     want.callback = audio_cb;
     SDL_AudioDeviceID dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
     if (dev) {
+        atomic_store_explicit(&audio_underrun_callbacks, 0, memory_order_relaxed);
+        atomic_store_explicit(&audio_underrun_frames, 0, memory_order_relaxed);
+        atomic_store_explicit(&audio_min_queued, AUDIO_RING_FRAMES, memory_order_relaxed);
         pthread_t mixer;
         if (pthread_create(&mixer, NULL, audio_mix_thread, NULL) == 0) {
             pthread_detach(mixer);
