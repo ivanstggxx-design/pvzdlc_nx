@@ -288,6 +288,11 @@ void rt_audio_diag_poll(void)
                (unsigned long long)slow_callbacks, max_wait_us / 1000.0, max_mix_us / 1000.0,
                (unsigned long long)mixed_frames);
     }
+    if (mixed_frames) {
+        rt_log("[audio] LEVEL: peak=%.0f/32767 clipped=%llu frames=%llu mix_chunks=%llu\n",
+               peak, (unsigned long long)clipped,
+               (unsigned long long)mixed_frames, (unsigned long long)callbacks);
+    }
     if (slow_voice_calls || max_voice_us > 2000ull) {
         rt_log("[audio] VOICE MIX: slow_calls=%llu max=%.2fms voice=%d source=%d (1=OGG,2=MO3)\\n",
                (unsigned long long)slow_voice_calls, max_voice_us / 1000.0,
