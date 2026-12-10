@@ -501,7 +501,7 @@ HLE(BASS_MusicLoad)
     openmpt_module_set_repeat_count(m->mod, (flags & 4) ? -1 : 0);
     if (flags & 0x10000) openmpt_module_set_render_param(m->mod, OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH, 1);
     else openmpt_module_set_render_param(m->mod, OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH, 2); /* BASS: linear */
-    openmpt_module_set_render_param(m->mod, OPENMPT_MODULE_RENDER_VOLUMERAMPING_STRENGTH, 6); /* soften sample/volume transitions */
+    openmpt_module_set_render_param(m->mod, OPENMPT_MODULE_RENDER_VOLUMERAMPING_STRENGTH, 3); /* soften sample/volume transitions */
     uint32_t hd = new_handle(1);
     int i = idx(hd);
     h[i].v = rt_voice_new();
