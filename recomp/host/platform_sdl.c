@@ -564,7 +564,7 @@ static void *audio_mix_thread(void *arg)
             unsigned underruns = atomic_exchange_explicit(&audio_underrun_callbacks, 0, memory_order_relaxed);
             unsigned missing = atomic_exchange_explicit(&audio_underrun_frames, 0, memory_order_relaxed);
             unsigned min_queued = atomic_exchange_explicit(&audio_min_queued, AUDIO_RING_FRAMES, memory_order_relaxed);
-            rt_log("[audio] RING: underruns=%u missing_frames=%u min_queued=%u\\n",
+            rt_log("[audio] RING: underruns=%u missing_frames=%u min_queued=%u\n",
                    underruns, missing, min_queued);
             last_report = report_now;
         }
