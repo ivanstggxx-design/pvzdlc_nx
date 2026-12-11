@@ -323,17 +323,8 @@ HLE(BASS_ChannelPlay)
         rt_audio_unlock();
         if (ahead && rt_verbose) rt_log("[bass] music %05x played %u frames forward to its tune's other copy\n", (unsigned)ARG(0), (unsigned)ahead);
     }
-    /* EXPERIMENT: h[] is already the MO3 handle registry; playing is its active flag. */
-    if (h[i].kind == 1) {
-        for (int k = 1; k < MAXH; k++) {
-            if (k != i && h[k].used && h[k].kind == 1 && h[k].playing) {
-                rt_log("[basslife] PREEMPT handle=%05x (replaced by %05x)\n",
-                       (unsigned)(0x10000u + k), (unsigned)ARG(0));
-                h[k].playing = 0;
-                apply(k);
-            }
-        }
-    }
+    /* Keep distinct MO3 copies playing: the game uses main, drums and hi-hats
+     * copies together and synchronizes their positions above. Do not preempt them. */
     h[i].playing = 1;
     if (h[i].kind == 1) rt_log("[basslife] PLAY handle=%05x voice=%p restart=%u\n", (unsigned)ARG(0), (void *)h[i].v, (unsigned)ARG(1));
     apply(i);
