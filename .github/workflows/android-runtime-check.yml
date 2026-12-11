@@ -208,3 +208,5 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 # Trigger Android runtime build for the lstrlenW fix.
+
+# Rebuild after synchronizing DirectSound mixer state.
