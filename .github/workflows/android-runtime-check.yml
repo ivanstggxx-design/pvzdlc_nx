@@ -38,6 +38,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The hosted runner may contain a stale Microsoft apt source that returns 403.
+          # It is unrelated to this Android build; disable only that source before apt update.
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
+              sudo mv "$source" "${source}.disabled"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install --yes cmake ninja-build
 
@@ -184,6 +191,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The hosted runner may contain a stale Microsoft apt source that returns 403.
+          # It is unrelated to this Android build; disable only that source before apt update.
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
+              sudo mv "$source" "${source}.disabled"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install --yes imagemagick rsync
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
