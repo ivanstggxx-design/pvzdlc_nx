@@ -266,12 +266,12 @@ HLE(BASS_SetVolume) {
     if (!(volume >= 0.0f)) volume = 0.0f;
     if (volume > 1.0f) volume = 1.0f;
     rt_audio_set_master(volume);
-    if (getenv("RT_BASS_VOL_LOG") && n++ < 128)
-        rt_log("[bassvol] BASS_SetVolume value=%.4f\\n", (double)volume);
+    if (n++ < 128)
+        rt_log("[bassvol] BASS_SetVolume raw=%08x value=%.4f\\n", (unsigned)raw, (double)volume);
     RET(1, 1);
 }
 HLE(BASS_GetVolume) {
-    if (getenv("RT_BASS_VOL_LOG")) rt_log("[bassvol] BASS_GetVolume -> 100\\n");
+    rt_log("[bassvol] BASS_GetVolume called; current master is reported as 100 for now\\n");
     RET(0, 100);
 }
 HLE(BASS_GetInfo)
@@ -620,6 +620,9 @@ HLE(BASS_MusicSetAttribute)
 {
     Music *m = music_of(idx(ARG(0)));
     uint32_t a = ARG(1), v = ARG(2);
+    static unsigned volume_call_logs;
+    if ((a == ATTRIB_VOL_GLOBAL || (a >= ATTRIB_VOL_CHAN && a < ATTRIB_VOL_INST)) && volume_call_logs++ < 256)
+        rt_log("[bassvol] MusicSetAttribute handle=%05x attrib=%u value=%u\\n", (unsigned)ARG(0), (unsigned)a, (unsigned)v);
     if (!m) RET(3, 0xffffffffu);
     static uint32_t slow_logs[7];
     static const char *attr_names[7] = {"AMPLIFY", "PANSEP", "PSCALER", "BPM", "SPEED", "VOL_GLOBAL", "VOL_CHAN"};
