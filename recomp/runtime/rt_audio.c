@@ -128,9 +128,13 @@ static void mix_voice(RtVoice *v, float *acc, int frames)
                 v->finished = 1;
                 return;
             }
-            for (int i = 0; i < got; i++) {
-                acc[2 * (done + i)] += (float)tmp[2 * i] * gl;
-                acc[2 * (done + i) + 1] += (float)tmp[2 * i + 1] * gr;
+            /* A muted streaming voice must still decode to keep its timeline in sync,
+             * but it does not need per-sample gain/mix work. */
+            if (gl != 0.0f || gr != 0.0f) {
+                for (int i = 0; i < got; i++) {
+                    acc[2 * (done + i)] += (float)tmp[2 * i] * gl;
+                    acc[2 * (done + i) + 1] += (float)tmp[2 * i + 1] * gr;
+                }
             }
             done += got;
         }
