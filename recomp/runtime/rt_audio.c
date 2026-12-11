@@ -22,6 +22,12 @@ static uint64_t diag_max_hold_us;
 static const char *diag_max_hold_tag;
 static uint64_t diag_slow_voice_calls, diag_max_voice_us;
 static int diag_max_voice_index, diag_max_voice_source;
+static uint64_t diag_max_tag_wait_us;
+static const char *diag_max_tag_wait_tag;
+static uint64_t diag_decode_slow_calls[RT_MAX_VOICES];
+static uint64_t diag_decode_max_us[RT_MAX_VOICES];
+static uint64_t diag_decode_frames[RT_MAX_VOICES];
+static uint64_t diag_decode_empty[RT_MAX_VOICES];
 static __thread const char *audio_lock_tag;
 static __thread uint64_t audio_lock_started_us;
 
@@ -35,7 +41,13 @@ static uint64_t audio_now_us(void)
 void rt_audio_lock(void) { pthread_mutex_lock(&lock); }
 void rt_audio_lock_tag(const char *tag)
 {
+    uint64_t wait_started_us = audio_now_us();
     pthread_mutex_lock(&lock);
+    uint64_t waited_us = audio_now_us() - wait_started_us;
+    if (waited_us > diag_max_tag_wait_us) {
+        diag_max_tag_wait_us = waited_us;
+        diag_max_tag_wait_tag = tag;
+    }
     audio_lock_tag = tag;
     audio_lock_started_us = audio_now_us();
 }
@@ -121,7 +133,16 @@ static void mix_voice(RtVoice *v, float *acc, int frames)
         int done = 0;
         while (done < frames) {
             int want = frames - done > 2048 ? 2048 : frames - done;
+            uint64_t decode_started_us = audio_now_us();
             int got = v->decode(v->ud, tmp, want);
+            uint64_t decode_us = audio_now_us() - decode_started_us;
+            int voice_index = (int)(v - voices);
+            if (voice_index >= 0 && voice_index < RT_MAX_VOICES) {
+                if (decode_us > diag_decode_max_us[voice_index]) diag_decode_max_us[voice_index] = decode_us;
+                if (decode_us > 2000ull) diag_decode_slow_calls[voice_index]++;
+                if (got > 0) diag_decode_frames[voice_index] += (uint64_t)got;
+                else diag_decode_empty[voice_index]++;
+            }
             if (got <= 0) {
                 if (v->loop && v->rewind && v->rewind(v->ud)) continue;
                 v->playing = 0;
@@ -221,10 +242,14 @@ void rt_audio_diag_poll(void)
 {
     typedef struct {
         int index, stream, loop, bits, channels, source, source_channels;
-        uint32_t rate, freq, bytes, block, source_rate;
+        uint32_t handle, rate, freq, bytes, block, source_rate;
         double pos;
         float vol, pan_l, pan_r;
     } VoiceSnapshot;
+    typedef struct {
+        uint32_t handle;
+        uint64_t slow_calls, max_us, frames, empty;
+    } DecodeSnapshot;
     static uint64_t last_report_us;
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -233,11 +258,13 @@ void rt_audio_diag_poll(void)
     last_report_us = now;
 
     VoiceSnapshot snapshots[16];
-    int active = 0, saved = 0;
+    DecodeSnapshot decode_snapshots[RT_MAX_VOICES];
+    int active = 0, saved = 0, decode_saved = 0;
     float peak;
     uint64_t clipped, mixed_frames, callbacks;
     uint64_t slow_callbacks, max_wait_us, max_mix_us, max_hold_us;
-    uint64_t slow_voice_calls, max_voice_us;
+    uint64_t slow_voice_calls, max_voice_us, max_tag_wait_us;
+    const char *max_tag_wait_tag;
     int max_voice_index, max_voice_source;
     const char *max_hold_tag;
     rt_audio_lock();
@@ -250,6 +277,7 @@ void rt_audio_diag_poll(void)
             s->index = i;
             s->stream = v->decode != NULL;
             s->source = v->diag_source;
+            s->handle = v->diag_handle;
             s->source_rate = v->diag_rate;
             s->source_channels = v->diag_channels;
             s->loop = v->loop;
@@ -274,6 +302,21 @@ void rt_audio_diag_poll(void)
     max_mix_us = diag_max_mix_us;
     max_hold_us = diag_max_hold_us;
     max_hold_tag = diag_max_hold_tag;
+    max_tag_wait_us = diag_max_tag_wait_us;
+    max_tag_wait_tag = diag_max_tag_wait_tag;
+    for (int i = 0; i < RT_MAX_VOICES; i++) {
+        if (voices[i].used && voices[i].diag_source == 2 &&
+            (diag_decode_slow_calls[i] || diag_decode_max_us[i] || diag_decode_empty[i])) {
+            DecodeSnapshot *d = &decode_snapshots[decode_saved++];
+            d->handle = voices[i].diag_handle;
+            d->slow_calls = diag_decode_slow_calls[i];
+            d->max_us = diag_decode_max_us[i];
+            d->frames = diag_decode_frames[i];
+            d->empty = diag_decode_empty[i];
+        }
+        diag_decode_slow_calls[i] = diag_decode_max_us[i] = 0;
+        diag_decode_frames[i] = diag_decode_empty[i] = 0;
+    }
     slow_voice_calls = diag_slow_voice_calls;
     max_voice_us = diag_max_voice_us;
     max_voice_index = diag_max_voice_index;
@@ -283,6 +326,8 @@ void rt_audio_diag_poll(void)
     diag_slow_callbacks = diag_max_wait_us = diag_max_mix_us = 0;
     diag_max_hold_us = 0;
     diag_max_hold_tag = NULL;
+    diag_max_tag_wait_us = 0;
+    diag_max_tag_wait_tag = NULL;
     diag_slow_voice_calls = diag_max_voice_us = 0;
     diag_max_voice_index = diag_max_voice_source = -1;
     rt_audio_unlock();
@@ -302,9 +347,19 @@ void rt_audio_diag_poll(void)
                (unsigned long long)slow_voice_calls, max_voice_us / 1000.0,
                max_voice_index, max_voice_source);
     }
+    if (max_tag_wait_us > 1000ull) {
+        rt_log("[audio] LOCK WAIT: %s waited %.2fms\\n",
+               max_tag_wait_tag ? max_tag_wait_tag : "(unknown)", max_tag_wait_us / 1000.0);
+    }
     if (max_hold_us > 1000ull) {
         rt_log("[audio] LOCK HOLDER: %s held %.2fms\\n",
                max_hold_tag ? max_hold_tag : "(unknown)", max_hold_us / 1000.0);
+    }
+    for (int i = 0; i < decode_saved; i++) {
+        const DecodeSnapshot *d = &decode_snapshots[i];
+        rt_log("[audio] MO3 DECODE: handle=%05x slow_calls=%llu max=%.2fms frames=%llu empty=%llu\\n",
+               d->handle, (unsigned long long)d->slow_calls, d->max_us / 1000.0,
+               (unsigned long long)d->frames, (unsigned long long)d->empty);
     }
 
     for (int i = 0; i < saved; i++) {
