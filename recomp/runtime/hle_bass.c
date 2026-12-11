@@ -263,6 +263,7 @@ static Music *music_of(int i) { return h[i].kind == 1 && h[i].v ? h[i].v->ud : N
 HLE(BASS_ChannelStop)
 {
     int i = idx(ARG(0));
+    if (h[i].kind == 1) rt_log("[basslife] STOP handle=%05x voice=%p\n", (unsigned)ARG(0), (void *)h[i].v);
     h[i].playing = 0;
     if (h[i].v && h[i].kind == 2) rewind_voice(h[i].v); /* music keeps its position; the game sets one before playing */
     apply(i);
@@ -303,12 +304,14 @@ HLE(BASS_ChannelPlay)
         if (ahead && rt_verbose) rt_log("[bass] music %05x played %u frames forward to its tune's other copy\n", (unsigned)ARG(0), (unsigned)ahead);
     }
     h[i].playing = 1;
+    if (h[i].kind == 1) rt_log("[basslife] PLAY handle=%05x voice=%p restart=%u\n", (unsigned)ARG(0), (void *)h[i].v, (unsigned)ARG(1));
     apply(i);
     RET(2, 1);
 }
 HLE(BASS_ChannelPause)
 {
     int i = idx(ARG(0));
+    if (h[i].kind == 1) rt_log("[basslife] PAUSE handle=%05x voice=%p\n", (unsigned)ARG(0), (void *)h[i].v);
     h[i].playing = 0;
     apply(i);
     RET(1, 1);
@@ -519,14 +522,15 @@ HLE(BASS_MusicLoad)
     h[i].v->free_ud = music_free;
     h[i].v->ud = m;
     rt_audio_unlock();
-    rt_log("[bass] MusicLoad(%s, %u bytes): %d channels, %d orders, %.0f BPM\n", name, (unsigned)len,
-           (int)openmpt_module_get_num_channels(m->mod), (int)openmpt_module_get_num_orders(m->mod),
-           openmpt_module_get_current_tempo2(m->mod));
+    rt_log("[bass] MusicLoad(%s, %u bytes): handle=%05x voice=%p channels=%d orders=%d BPM=%.0f\n", name, (unsigned)len,
+           (unsigned)hd, (void *)h[i].v, (int)openmpt_module_get_num_channels(m->mod),
+           (int)openmpt_module_get_num_orders(m->mod), openmpt_module_get_current_tempo2(m->mod));
     RET(6, hd);
 }
 HLE(BASS_MusicFree)
 {
     int i = idx(ARG(0));
+    if (h[i].kind == 1) rt_log("[basslife] FREE handle=%05x voice=%p playing=%d\n", (unsigned)ARG(0), (void *)h[i].v, h[i].playing);
     if (h[i].v) rt_voice_free(h[i].v);
     h[i].v = NULL;
     free_handle(ARG(0));
