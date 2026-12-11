@@ -134,7 +134,12 @@ HLE(buf_GetCaps)
 HLE(buf_GetCurrentPosition)
 {
     DsBuf *b = B(ARG(0));
-    uint32_t pos = b->v ? (uint32_t)b->v->pos * (b->v->block ? b->v->block : 1) : 0;
+    uint32_t pos = 0;
+    if (b->v) {
+        rt_audio_lock();
+        pos = (uint32_t)b->v->pos * (b->v->block ? b->v->block : 1);
+        rt_audio_unlock();
+    }
     if (ARG(1)) g_wr32(ARG(1), pos);
     if (ARG(2)) g_wr32(ARG(2), pos);
     RET(3, DS_OK);
@@ -160,7 +165,11 @@ HLE(buf_GetStatus)
 {
     DsBuf *b = B(ARG(0));
     uint32_t s = 0;
-    if (b->v && b->v->playing) s = DSBSTATUS_PLAYING | (b->v->loop ? DSBSTATUS_LOOPING : 0);
+    if (b->v) {
+        rt_audio_lock();
+        if (b->v->playing) s = DSBSTATUS_PLAYING | (b->v->loop ? DSBSTATUS_LOOPING : 0);
+        rt_audio_unlock();
+    }
     g_wr32(ARG(1), s);
     RET(2, DS_OK);
 }
@@ -193,14 +202,25 @@ HLE(buf_Play)
 HLE(buf_Stop)
 {
     DsBuf *b = B(ARG(0));
-    if (b->v) b->v->playing = 0;
+    if (b->v) {
+        rt_audio_lock();
+        b->v->playing = 0;
+        rt_audio_unlock();
+    }
     RET(1, DS_OK);
 }
 HLE(buf_SetCurrentPosition)
 {
     DsBuf *b = B(ARG(0));
-    if (ARG(1) && voice(b) && b->v->block) b->v->pos = (double)(ARG(1) / b->v->block);
-    else if (b->v) b->v->pos = 0;
+    if (ARG(1) && voice(b)) {
+        rt_audio_lock();
+        b->v->pos = b->v->block ? (double)(ARG(1) / b->v->block) : 0.0;
+        rt_audio_unlock();
+    } else if (b->v) {
+        rt_audio_lock();
+        b->v->pos = 0;
+        rt_audio_unlock();
+    }
     RET(2, DS_OK);
 }
 HLE(buf_SetFormat)
@@ -226,7 +246,11 @@ HLE(buf_SetFrequency)
 {
     DsBuf *b = B(ARG(0));
     b->freq = ARG(1);
-    if (b->v) b->v->freq = ARG(1);
+    if (b->v) {
+        rt_audio_lock();
+        b->v->freq = ARG(1);
+        rt_audio_unlock();
+    }
     RET(2, DS_OK);
 }
 HLE(buf_Restore) { RET(1, DS_OK); }
