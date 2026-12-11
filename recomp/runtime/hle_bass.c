@@ -255,9 +255,23 @@ HLE(BASS_Free)
 }
 HLE(BASS_Stop) { RET(0, 1); }
 HLE(BASS_Start) { RET(0, 1); }
-HLE(BASS_SetGlobalVolumes) { RET(3, 0); }
-HLE(BASS_SetVolume) { RET(1, 1); }
-HLE(BASS_GetVolume) { RET(0, 100); }
+HLE(BASS_SetGlobalVolumes) {
+    static unsigned n;
+    if (getenv("RT_BASS_VOL_LOG") && n++ < 128)
+        rt_log("[bassvol] BASS_SetGlobalVolumes music=%u musicfade=%u musicfadein=%u sfx=%u\\n",
+               (unsigned)ARG(0), (unsigned)ARG(1), (unsigned)ARG(2), (unsigned)ARG(3));
+    RET(3, 0);
+}
+HLE(BASS_SetVolume) {
+    static unsigned n;
+    if (getenv("RT_BASS_VOL_LOG") && n++ < 128)
+        rt_log("[bassvol] BASS_SetVolume value=%u\\n", (unsigned)ARG(0));
+    RET(1, 1);
+}
+HLE(BASS_GetVolume) {
+    if (getenv("RT_BASS_VOL_LOG")) rt_log("[bassvol] BASS_GetVolume -> 100\\n");
+    RET(0, 100);
+}
 HLE(BASS_GetInfo)
 {
     uint32_t p = ARG(0), size = g_rd32(p);
