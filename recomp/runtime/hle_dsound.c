@@ -231,7 +231,12 @@ HLE(buf_SetFormat)
 HLE(buf_SetVolume)
 {
     DsBuf *b = B(ARG(0));
-    b->volume = (int32_t)ARG(1);
+    int32_t next = (int32_t)ARG(1);
+    static unsigned volume_logs;
+    if (b->volume != next && volume_logs++ < 256)
+        rt_log("[dsvol] buf_SetVolume buffer=%08x old=%d new=%d\\n",
+               (unsigned)ARG(0), b->volume, next);
+    b->volume = next;
     apply_mix(b);
     RET(2, DS_OK);
 }
