@@ -297,7 +297,9 @@ HLE(BASS_ChannelPlay)
     }
     if (h[i].v) h[i].v->finished = 0;
     Music *m = music_of(i);
-    if (m && m->set_order >= 0) { /* a copy put where another started just now: level with it (see Music) */
+    /* A queued seek has not reached the decoder yet: its set_order/played still
+     * describe the previous playback position, so don't align this copy to stale state. */
+    if (m && m->set_order >= 0 && !atomic_load_explicit(&m->pending_seek, memory_order_acquire)) { /* a copy put where another started just now: level with it (see Music) */
         rt_audio_lock_tag(__func__);
         uint64_t ahead = 0;
         for (int k = 0; k < MAXH; k++) {
