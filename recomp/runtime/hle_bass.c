@@ -223,7 +223,20 @@ HLE(BASS_Init)
     rt_log("[bass] Init(device %d, %u Hz) (OGG via stb_vorbis, MO3 via libopenmpt)\n", (int)ARG(0), (unsigned)ARG(1));
     RET(5, 1);
 }
-HLE(BASS_Free) { RET(0, 0); }
+HLE(BASS_Free)
+{
+    /* BASS_Free must release every stream/music voice and its decoder. */
+    for (int i = 1; i < MAXH; i++) {
+        RtVoice *v = h[i].v;
+        h[i].v = NULL;
+        if (v) rt_voice_free(v);
+        h[i].used = 0;
+        h[i].playing = 0;
+        h[i].kind = 0;
+        h[i].sliding_vol = 0;
+    }
+    RET(0, 1);
+}
 HLE(BASS_Stop) { RET(0, 1); }
 HLE(BASS_Start) { RET(0, 1); }
 HLE(BASS_SetGlobalVolumes) { RET(3, 0); }
