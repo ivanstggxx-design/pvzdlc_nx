@@ -285,6 +285,11 @@ HLE(BASS_ChannelStop)
 HLE(BASS_ChannelPlay)
 {
     int i = idx(ARG(0));
+    /* EXPERIMENT: ignore redundant non-restarting PLAY on an active MO3. */
+    if (h[i].kind == 1 && h[i].playing && !ARG(1)) {
+        rt_log("[basslife] PLAY ignored (already playing) handle=%05x\\n", (unsigned)ARG(0));
+        RET(2, 1);
+    }
     if (getenv("RT_BASS_VOL_LOG") && h[i].kind != 3 && h[i].kind != 4) rt_log("[bassvol] play %05x kind %d restart %u vol %u\n", (unsigned)ARG(0), h[i].kind, (unsigned)ARG(1), (unsigned)h[i].vol);
     if (ARG(1) && h[i].v) {
         if (h[i].kind == 1) {
@@ -317,6 +322,17 @@ HLE(BASS_ChannelPlay)
         }
         rt_audio_unlock();
         if (ahead && rt_verbose) rt_log("[bass] music %05x played %u frames forward to its tune's other copy\n", (unsigned)ARG(0), (unsigned)ahead);
+    }
+    /* EXPERIMENT: h[] is already the MO3 handle registry; playing is its active flag. */
+    if (h[i].kind == 1) {
+        for (int k = 1; k < MAXH; k++) {
+            if (k != i && h[k].used && h[k].kind == 1 && h[k].playing) {
+                rt_log("[basslife] PREEMPT handle=%05x (replaced by %05x)\\n",
+                       (unsigned)(0x10000u + k), (unsigned)ARG(0));
+                h[k].playing = 0;
+                apply(k);
+            }
+        }
     }
     h[i].playing = 1;
     if (h[i].kind == 1) rt_log("[basslife] PLAY handle=%05x voice=%p restart=%u\n", (unsigned)ARG(0), (void *)h[i].v, (unsigned)ARG(1));
