@@ -92,7 +92,14 @@ void rt_voice_free(RtVoice *v)
     rt_audio_unlock();
 }
 
-void rt_audio_set_master(float v) { master = v; }
+void rt_audio_set_master(float v)
+{
+    if (!(v >= 0.0f)) v = 0.0f;
+    if (v > 1.0f) v = 1.0f;
+    rt_audio_lock();
+    master = v;
+    rt_audio_unlock();
+}
 
 /* DirectSound units: hundredths of a dB */
 float rt_db_to_gain(int32_t hundredths_db)
