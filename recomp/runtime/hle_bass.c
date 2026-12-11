@@ -287,7 +287,7 @@ HLE(BASS_ChannelPlay)
     int i = idx(ARG(0));
     /* EXPERIMENT: ignore redundant non-restarting PLAY on an active MO3. */
     if (h[i].kind == 1 && h[i].playing && !ARG(1)) {
-        rt_log("[basslife] PLAY ignored (already playing) handle=%05x\\n", (unsigned)ARG(0));
+        rt_log("[basslife] PLAY ignored (already playing) handle=%05x\n", (unsigned)ARG(0));
         RET(2, 1);
     }
     if (getenv("RT_BASS_VOL_LOG") && h[i].kind != 3 && h[i].kind != 4) rt_log("[bassvol] play %05x kind %d restart %u vol %u\n", (unsigned)ARG(0), h[i].kind, (unsigned)ARG(1), (unsigned)h[i].vol);
@@ -327,7 +327,7 @@ HLE(BASS_ChannelPlay)
     if (h[i].kind == 1) {
         for (int k = 1; k < MAXH; k++) {
             if (k != i && h[k].used && h[k].kind == 1 && h[k].playing) {
-                rt_log("[basslife] PREEMPT handle=%05x (replaced by %05x)\\n",
+                rt_log("[basslife] PREEMPT handle=%05x (replaced by %05x)\n",
                        (unsigned)(0x10000u + k), (unsigned)ARG(0));
                 h[k].playing = 0;
                 apply(k);
