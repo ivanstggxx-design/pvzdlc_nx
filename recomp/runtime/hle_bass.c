@@ -255,24 +255,22 @@ HLE(BASS_Free)
 }
 HLE(BASS_Stop) { RET(0, 1); }
 HLE(BASS_Start) { RET(0, 1); }
-/* The original bass.dll does not export BASS_SetGlobalVolumes. Leave it
- * unresolved so the game's documented fallback to BASS_SetVolume is used.
- * BASS_SetVolume takes a float in the range 0.0..1.0 (passed as raw x86 bits). */
+/* This project uses the legacy BASS 2.3 API exported by the supplied
+ * bass.dll. In BASS 2.3 Set/GetVolume use integer percentages (0..100);
+ * the float ABI belongs to BASS 2.4 and is not compatible with this game. */
 HLE(BASS_SetVolume) {
     static unsigned n;
     uint32_t raw = ARG(0);
-    float volume;
-    memcpy(&volume, &raw, sizeof volume);
-    if (!(volume >= 0.0f)) volume = 0.0f;
-    if (volume > 1.0f) volume = 1.0f;
+    uint32_t percent = raw > 100u ? 100u : raw;
+    float volume = (float)percent / 100.0f;
     rt_audio_set_master(volume);
     if (n++ < 128)
-        rt_log("[bassvol] BASS_SetVolume raw=%08x value=%.4f\\n", (unsigned)raw, (double)volume);
+        rt_log("[bassvol] BASS_SetVolume percent=%u gain=%.3f\\n", (unsigned)percent, (double)volume);
     RET(1, 1);
 }
 HLE(BASS_GetVolume) {
-    rt_log("[bassvol] BASS_GetVolume called; current master is reported as 100 for now\\n");
-    RET(0, 100);
+    uint32_t percent = (uint32_t)(rt_audio_get_master() * 100.0f + 0.5f);
+    RET(0, percent);
 }
 HLE(BASS_GetInfo)
 {
