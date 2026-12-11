@@ -255,17 +255,19 @@ HLE(BASS_Free)
 }
 HLE(BASS_Stop) { RET(0, 1); }
 HLE(BASS_Start) { RET(0, 1); }
-HLE(BASS_SetGlobalVolumes) {
-    static unsigned n;
-    if (getenv("RT_BASS_VOL_LOG") && n++ < 128)
-        rt_log("[bassvol] BASS_SetGlobalVolumes music=%u musicfade=%u musicfadein=%u sfx=%u\\n",
-               (unsigned)ARG(0), (unsigned)ARG(1), (unsigned)ARG(2), (unsigned)ARG(3));
-    RET(3, 0);
-}
+/* The original bass.dll does not export BASS_SetGlobalVolumes. Leave it
+ * unresolved so the game's documented fallback to BASS_SetVolume is used.
+ * BASS_SetVolume takes a float in the range 0.0..1.0 (passed as raw x86 bits). */
 HLE(BASS_SetVolume) {
     static unsigned n;
+    uint32_t raw = ARG(0);
+    float volume;
+    memcpy(&volume, &raw, sizeof volume);
+    if (!(volume >= 0.0f)) volume = 0.0f;
+    if (volume > 1.0f) volume = 1.0f;
+    rt_audio_set_master(volume);
     if (getenv("RT_BASS_VOL_LOG") && n++ < 128)
-        rt_log("[bassvol] BASS_SetVolume value=%u\\n", (unsigned)ARG(0));
+        rt_log("[bassvol] BASS_SetVolume value=%.4f\\n", (double)volume);
     RET(1, 1);
 }
 HLE(BASS_GetVolume) {
@@ -803,7 +805,7 @@ HLE(BASS_SampleStop) { RET(1, 1); }
 
 const HleEntry hle_bass[] = {
 #define B(n) {"bass.dll", #n, n}
-    B(BASS_GetVersion), B(BASS_Init), B(BASS_Free), B(BASS_Stop), B(BASS_Start), B(BASS_SetGlobalVolumes),
+    B(BASS_GetVersion), B(BASS_Init), B(BASS_Free), B(BASS_Stop), B(BASS_Start),
     B(BASS_SetVolume), B(BASS_GetVolume), B(BASS_GetInfo), B(BASS_SetConfig), B(BASS_GetConfig),
     B(BASS_ErrorGetCode), B(BASS_ChannelStop), B(BASS_ChannelPlay), B(BASS_ChannelPause),
     B(BASS_ChannelSetAttributes), B(BASS_ChannelGetAttributes), B(BASS_ChannelSetPosition),
