@@ -600,15 +600,23 @@ HLE(BASS_MusicSetAttribute)
     Music *m = music_of(idx(ARG(0)));
     uint32_t a = ARG(1), v = ARG(2);
     if (!m) RET(3, 0xffffffffu);
+    static uint32_t slow_logs[7];
+    static const char *attr_names[7] = {"AMPLIFY", "PANSEP", "PSCALER", "BPM", "SPEED", "VOL_GLOBAL", "VOL_CHAN"};
+    int diag_slot = (a >= ATTRIB_VOL_CHAN && a < ATTRIB_VOL_INST) ? 6 : (a <= ATTRIB_VOL_GLOBAL ? (int)a : 6);
     rt_audio_lock_tag(__func__);
+    uint64_t attr_started_us = bass_diag_now_us();
     if (a == ATTRIB_AMPLIFY) {
         /* BASS amplify is 0-100 with 50 as unity */
-        m->amplify = v;
-        double g = v ? 2000.0 * log10((double)v / 50.0) : -10000.0;
-        openmpt_module_set_render_param(m->mod, OPENMPT_MODULE_RENDER_MASTERGAIN_MILLIBEL, (int32_t)g);
+        if (m->amplify != v) {
+            double g = v ? 2000.0 * log10((double)v / 50.0) : -10000.0;
+            openmpt_module_set_render_param(m->mod, OPENMPT_MODULE_RENDER_MASTERGAIN_MILLIBEL, (int32_t)g);
+            m->amplify = v;
+        }
     } else if (a == ATTRIB_PANSEP) {
-        m->pansep = v;
-        openmpt_module_set_render_param(m->mod, OPENMPT_MODULE_RENDER_STEREOSEPARATION_PERCENT, (int32_t)(v * 2));
+        if (m->pansep != v) {
+            openmpt_module_set_render_param(m->mod, OPENMPT_MODULE_RENDER_STEREOSEPARATION_PERCENT, (int32_t)(v * 2));
+            m->pansep = v;
+        }
     } else if (a == ATTRIB_PSCALER) {
         m->pscaler = v ? v : 1;
     } else if (m->has_ia) {
@@ -625,9 +633,19 @@ HLE(BASS_MusicSetAttribute)
         else if (a >= ATTRIB_VOL_CHAN && a < ATTRIB_VOL_INST) {
             int ch = (int)(a - ATTRIB_VOL_CHAN);
             double cv = (double)(v > 100 ? 100 : v) / 100.0;
-            m->ia.set_channel_volume(m->ext, ch, cv);
-            if (ch < 64) m->chan_vol[ch] = (float)cv;
+            /* Repeated identical channel-volume writes do not need another libopenmpt call.
+             * The decoder re-applies cached values after order/row changes and seeks. */
+            if (ch >= 64 || m->chan_vol[ch] < 0.f || fabs((double)m->chan_vol[ch] - cv) > 1e-4) {
+                m->ia.set_channel_volume(m->ext, ch, cv);
+                if (ch < 64) m->chan_vol[ch] = (float)cv;
+            }
         }
+    }
+    uint64_t attr_elapsed_us = bass_diag_now_us() - attr_started_us;
+    if (attr_elapsed_us > 2000 && slow_logs[diag_slot] < 16) {
+        slow_logs[diag_slot]++;
+        rt_log("[bassattr] %s handle %05x value %u took %llu us\n",
+               attr_names[diag_slot], (unsigned)ARG(0), (unsigned)v, (unsigned long long)attr_elapsed_us);
     }
     rt_audio_unlock();
     RET(3, v);
