@@ -348,16 +348,16 @@ void rt_audio_diag_poll(void)
                max_voice_index, max_voice_source);
     }
     if (max_tag_wait_us > 1000ull) {
-        rt_log("[audio] LOCK WAIT: %s waited %.2fms\\n",
+        rt_log("[audio] LOCK WAIT: %s waited %.2fms\n",
                max_tag_wait_tag ? max_tag_wait_tag : "(unknown)", max_tag_wait_us / 1000.0);
     }
     if (max_hold_us > 1000ull) {
-        rt_log("[audio] LOCK HOLDER: %s held %.2fms\\n",
+        rt_log("[audio] LOCK HOLDER: %s held %.2fms\n",
                max_hold_tag ? max_hold_tag : "(unknown)", max_hold_us / 1000.0);
     }
     for (int i = 0; i < decode_saved; i++) {
         const DecodeSnapshot *d = &decode_snapshots[i];
-        rt_log("[audio] MO3 DECODE: handle=%05x slow_calls=%llu max=%.2fms frames=%llu empty=%llu\\n",
+        rt_log("[audio] MO3 DECODE: handle=%05x slow_calls=%llu max=%.2fms frames=%llu empty=%llu\n",
                d->handle, (unsigned long long)d->slow_calls, d->max_us / 1000.0,
                (unsigned long long)d->frames, (unsigned long long)d->empty);
     }
