@@ -302,6 +302,19 @@ HLE(BASS_ChannelPlay)
         rt_audio_unlock();
         if (ahead && rt_verbose) rt_log("[bass] music %05x played %u frames forward to its tune's other copy\n", (unsigned)ARG(0), (unsigned)ahead);
     }
+    /* Experimental audio isolation: keep only one MO3 music instance playing.
+     * The game's main/drums/hi-hats copies are normally layered, so this deliberately
+     * removes the other layers for one test build to check whether concurrent MO3
+     * instances are responsible for the audible crackle. Revert this block if the
+     * crackle remains or the music loses required layers. */
+    if (m) {
+        for (int k = 0; k < MAXH; k++) {
+            if (k != i && h[k].kind == 1 && h[k].playing && h[k].v) {
+                h[k].playing = 0;
+                apply(k);
+            }
+        }
+    }
     h[i].playing = 1;
     apply(i);
     RET(2, 1);
