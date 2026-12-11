@@ -674,7 +674,9 @@ HLE(BASS_MusicSetAttribute)
                attr_names[diag_slot], (unsigned)ARG(0), (unsigned)v, (unsigned long long)attr_elapsed_us);
     }
     rt_audio_unlock();
-    RET(3, v);
+    /* BASS_MusicSetAttribute returns BOOL, not the attribute value. In
+     * particular, setting a volume to zero is still a successful call. */
+    RET(3, 1);
 }
 HLE(BASS_MusicGetOrders)
 {
