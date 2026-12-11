@@ -106,6 +106,9 @@ typedef struct {
      * back, a rewind), which put the drums and hi-hats in the main copy for good: every level played at its
      * horde intensity. They are put back before each block is decoded (BASS keeps them over a jump). */
     float chan_vol[64];
+    /* Only channels explicitly selected by the game need checking after a row change. */
+    uint8_t chan_vol_list[64];
+    int chan_vol_count;
     /* where the playing row began (module seconds), and the one before: BASS's GetOrderPosition gives the row times
      * PSCALER plus the part of the row already played; Lawn's Music compares the drums / hi-hats copies with the main
      * copy by it every frame and nudges their BPM. Whole rows only, they read a row ahead or behind and swung 181 /
@@ -136,9 +139,11 @@ static void music_keep_channel_volumes(Music *m)
     m->chan_vol_order = order;
     m->chan_vol_row = row;
     m->chan_vol_valid = 1;
-    for (int ch = 0; ch < 64; ch++)
-        if (m->chan_vol[ch] >= 0.f && fabs(m->ia.get_channel_volume(m->ext, ch) - (double)m->chan_vol[ch]) > 1e-4)
+    for (int i = 0; i < m->chan_vol_count; i++) {
+        int ch = m->chan_vol_list[i];
+        if (fabs(m->ia.get_channel_volume(m->ext, ch) - (double)m->chan_vol[ch]) > 1e-4)
             m->ia.set_channel_volume(m->ext, ch, (double)m->chan_vol[ch]);
+    }
 }
 /* (in 64-frame steps, noting the time each new row starts: 1.5 ms of a ~46 ms row) */
 static void music_note_row(Music *m)
@@ -637,7 +642,11 @@ HLE(BASS_MusicSetAttribute)
              * The decoder re-applies cached values after order/row changes and seeks. */
             if (ch >= 64 || m->chan_vol[ch] < 0.f || fabs((double)m->chan_vol[ch] - cv) > 1e-4) {
                 m->ia.set_channel_volume(m->ext, ch, cv);
-                if (ch < 64) m->chan_vol[ch] = (float)cv;
+                if (ch < 64) {
+                    if (m->chan_vol[ch] < 0.f && m->chan_vol_count < 64)
+                        m->chan_vol_list[m->chan_vol_count++] = (uint8_t)ch;
+                    m->chan_vol[ch] = (float)cv;
+                }
             }
         }
     }
