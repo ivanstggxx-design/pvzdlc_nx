@@ -538,6 +538,7 @@ HLE(BASS_MusicLoad)
     rt_audio_lock_tag(__func__);
     h[i].v->decode = music_decode;
     h[i].v->diag_source = 2;
+    h[i].v->diag_handle = hd;
     h[i].v->diag_rate = RT_AUDIO_RATE;
     h[i].v->diag_channels = 2;
     h[i].v->rewind = music_rewind;
