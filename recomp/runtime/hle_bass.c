@@ -195,6 +195,75 @@ static void music_log(const char *message, void *user)
     if (rt_verbose) rt_log("[openmpt] %s\n", message);
 }
 
+/* Compare libopenmpt output when rendered as one block versus the 64-frame
+ * blocks used by the Android mixer. Uses a fresh clone so live playback state
+ * is untouched; the real module is rewound before it is handed to the game. */
+static void music_chunk_consistency_test(const uint8_t *data, size_t len, uint32_t flags,
+                                         openmpt_module *whole_module)
+{
+    static int tested;
+    if (tested++) return;
+
+    int err = 0;
+    const char *msg = NULL;
+    openmpt_module_ext *chunk_ext = openmpt_module_ext_create_from_memory(
+        data, len, music_log, NULL, NULL, NULL, &err, &msg, NULL);
+    if (!chunk_ext) {
+        rt_log("[mo3-chunk-test] skipped: clone failed: %s\\n", msg ? msg : "unknown error");
+        if (msg) openmpt_free_string(msg);
+        return;
+    }
+
+    openmpt_module *chunk_module = openmpt_module_ext_get_module(chunk_ext);
+    openmpt_module_set_repeat_count(whole_module, (flags & 4) ? -1 : 0);
+    openmpt_module_set_repeat_count(chunk_module, (flags & 4) ? -1 : 0);
+    int filter = (flags & 0x10000) ? 1 : 2;
+    openmpt_module_set_render_param(whole_module, OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH, filter);
+    openmpt_module_set_render_param(chunk_module, OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH, filter);
+
+    enum { TEST_FRAMES = 4096, CHUNK_FRAMES = 64 };
+    int16_t *whole = malloc(sizeof(int16_t) * 2 * TEST_FRAMES);
+    int16_t *chunked = malloc(sizeof(int16_t) * 2 * TEST_FRAMES);
+    if (!whole || !chunked) {
+        rt_log("[mo3-chunk-test] skipped: out of memory\\n");
+        free(whole);
+        free(chunked);
+        openmpt_module_ext_destroy(chunk_ext);
+        return;
+    }
+
+    int whole_got = (int)openmpt_module_read_interleaved_stereo(
+        whole_module, RT_AUDIO_RATE, TEST_FRAMES, whole);
+    int chunked_got = 0;
+    while (chunked_got < TEST_FRAMES) {
+        int want = TEST_FRAMES - chunked_got < CHUNK_FRAMES
+            ? TEST_FRAMES - chunked_got : CHUNK_FRAMES;
+        int got = (int)openmpt_module_read_interleaved_stereo(
+            chunk_module, RT_AUDIO_RATE, (size_t)want, chunked + 2 * chunked_got);
+        chunked_got += got;
+        if (got < want) break;
+    }
+
+    int identical = whole_got == TEST_FRAMES && chunked_got == TEST_FRAMES &&
+        memcmp(whole, chunked, sizeof(int16_t) * 2 * TEST_FRAMES) == 0;
+    uint32_t first_diff = UINT32_MAX;
+    int max_diff = 0;
+    int compare_frames = whole_got < chunked_got ? whole_got : chunked_got;
+    for (int i = 0; i < compare_frames * 2; i++) {
+        int d = abs((int)whole[i] - (int)chunked[i]);
+        if (d && first_diff == UINT32_MAX) first_diff = (uint32_t)(i / 2);
+        if (d > max_diff) max_diff = d;
+    }
+    rt_log("[mo3-chunk-test] frames=%d whole=%d chunked=%d identical=%s first_diff_frame=%u max_sample_diff=%d\\n",
+           TEST_FRAMES, whole_got, chunked_got, identical ? "yes" : "no",
+           first_diff, max_diff);
+
+    free(whole);
+    free(chunked);
+    openmpt_module_ext_destroy(chunk_ext);
+    openmpt_module_set_position_order_row(whole_module, 0, 0);
+}
+
 static uint64_t bass_diag_now_us(void)
 {
     struct timespec ts;
@@ -549,6 +618,7 @@ HLE(BASS_MusicLoad)
     openmpt_module_set_repeat_count(m->mod, (flags & 4) ? -1 : 0);
     if (flags & 0x10000) openmpt_module_set_render_param(m->mod, OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH, 1);
     else openmpt_module_set_render_param(m->mod, OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH, 2); /* BASS: linear */
+    music_chunk_consistency_test(data, len, flags, m->mod);
     uint32_t hd = new_handle(1);
     int i = idx(hd);
     h[i].v = rt_voice_new();
