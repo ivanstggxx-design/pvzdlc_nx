@@ -173,7 +173,7 @@ static int music_decode(void *ud, int16_t *out, int frames)
     }
     int done = 0;
     while (done < frames) {
-        int n = frames - done < 256 ? frames - done : 256;
+        int n = frames - done < 64 ? frames - done : 64;
         music_keep_channel_volumes(m);
         int got = (int)openmpt_module_read_interleaved_stereo(m->mod, RT_AUDIO_RATE, (size_t)n, out + 2 * done);
         music_note_row(m);
