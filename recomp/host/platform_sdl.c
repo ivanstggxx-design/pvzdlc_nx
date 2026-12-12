@@ -67,6 +67,39 @@ static uint64_t now_us(void)
     return (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000;
 }
 
+static uint64_t gfx_frame_last_us, gfx_frame_sum_us, gfx_frame_max_us, gfx_frame_count, gfx_frame_over20;
+static uint64_t gfx_gl_submit_sum_us, gfx_gl_submit_max_us, gfx_gl_submit_count;
+static uint64_t gfx_swap_sum_us, gfx_swap_max_us, gfx_swap_count;
+static uint64_t gfx_vblank_sum_us, gfx_vblank_max_us, gfx_vblank_count;
+
+static void gfx_diag_report(void)
+{
+    static uint64_t report_us;
+    uint64_t now = now_us();
+    if (!report_us) report_us = now;
+    if (now - report_us < 5000000ull) return;
+    if (gfx_frame_count || gfx_swap_count || gfx_vblank_count) {
+        rt_log("[gfx] t=%.1fs frames=%llu frame_avg=%.2fms frame_max=%.2fms frame_gt20=%llu gl_submit_avg/max=%.2f/%.2fms swap_avg/max=%.2f/%.2fms vblank_avg/max=%.2f/%.2fms\\n",
+               now / 1000000.0,
+               (unsigned long long)gfx_frame_count,
+               gfx_frame_count ? gfx_frame_sum_us / (double)gfx_frame_count / 1000.0 : 0.0,
+               gfx_frame_max_us / 1000.0,
+               (unsigned long long)gfx_frame_over20,
+               gfx_gl_submit_count ? gfx_gl_submit_sum_us / (double)gfx_gl_submit_count / 1000.0 : 0.0,
+               gfx_gl_submit_max_us / 1000.0,
+               gfx_swap_count ? gfx_swap_sum_us / (double)gfx_swap_count / 1000.0 : 0.0,
+               gfx_swap_max_us / 1000.0,
+               gfx_vblank_count ? gfx_vblank_sum_us / (double)gfx_vblank_count / 1000.0 : 0.0,
+               gfx_vblank_max_us / 1000.0);
+    }
+    gfx_frame_sum_us = gfx_frame_max_us = gfx_frame_count = gfx_frame_over20 = 0;
+    gfx_gl_submit_sum_us = gfx_gl_submit_max_us = gfx_gl_submit_count = 0;
+    gfx_swap_sum_us = gfx_swap_max_us = gfx_swap_count = 0;
+    gfx_vblank_sum_us = gfx_vblank_max_us = gfx_vblank_count = 0;
+    report_us = now;
+}
+
+
 /* macOS coalesces timers of background-priority threads: the game's Sleep(1) frame pacing then
  * comes back 15-165 ms late, which is a visible hitch. User-interactive threads keep tight timers. */
 void rt_platform_thread_start(void)
@@ -843,8 +876,16 @@ static void draw_window(int force)
         last_present_us = now_us();
         int dw, dh;
         SDL_GL_GetDrawableSize(win, &dw, &dh);
+        uint64_t gl0 = now_us();
         gpu_gl_present(dw, dh);
+        uint64_t gl1 = now_us();
         SDL_GL_SwapWindow(win);
+        uint64_t gl2 = now_us();
+        uint64_t submit_us = gl1 - gl0, swap_us = gl2 - gl1;
+        gfx_gl_submit_sum_us += submit_us; gfx_gl_submit_count++;
+        if (submit_us > gfx_gl_submit_max_us) gfx_gl_submit_max_us = submit_us;
+        gfx_swap_sum_us += swap_us; gfx_swap_count++;
+        if (swap_us > gfx_swap_max_us) gfx_swap_max_us = swap_us;
         return;
     }
     if (!ren || !last_bits || !(dirty || force) || !window_visible()) return;
@@ -868,6 +909,16 @@ void rt_present(uint32_t bits, int w, int h, int pitch)
 {
     init();
     frames++;
+    {
+        uint64_t t = now_us();
+        if (gfx_frame_last_us) {
+            uint64_t dt = t - gfx_frame_last_us;
+            gfx_frame_sum_us += dt; gfx_frame_count++;
+            if (dt > gfx_frame_max_us) gfx_frame_max_us = dt;
+            if (dt > 20000ull) gfx_frame_over20++;
+        }
+        gfx_frame_last_us = t;
+    }
     last_bits = bits; /* 0: a GPU frame (rt_screen_bits() reads it back) */
     last_w = w;
     last_h = h;
@@ -929,6 +980,11 @@ int rt_wait_vblank(void)
     uint64_t t1 = now_us();
     if (t1 - t0 < 2000 && last_vblank_us && t1 - last_vblank_us < 16667) usleep((useconds_t)(16667 - (t1 - last_vblank_us)));
     last_vblank_us = now_us();
+    {
+        uint64_t dt = last_vblank_us - t0;
+        gfx_vblank_sum_us += dt; gfx_vblank_count++;
+        if (dt > gfx_vblank_max_us) gfx_vblank_max_us = dt;
+    }
     return 1;
 }
 
@@ -1071,6 +1127,7 @@ void rt_platform_poll(void)
     static int activated;
     init();
     rt_audio_diag_poll();
+    gfx_diag_report();
     if (!activated && rt_main_hwnd) {
         activated = 1;
         rt_post_message(rt_main_hwnd, 0x1C, 1, 0); /* WM_ACTIVATEAPP */
