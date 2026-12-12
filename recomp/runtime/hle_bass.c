@@ -672,8 +672,14 @@ HLE(BASS_MusicGetAttribute)
     else if (a == ATTRIB_BPM) r = (uint32_t)(openmpt_module_get_current_tempo2(m->mod) + 0.5);
     else if (a == ATTRIB_SPEED) r = (uint32_t)openmpt_module_get_current_speed(m->mod);
     else if (a == ATTRIB_VOL_GLOBAL && m->has_ia) r = (uint32_t)(m->ia.get_global_volume(m->ext) * 64.0 + 0.5);
-    else if (a >= ATTRIB_VOL_CHAN && a < ATTRIB_VOL_INST && m->has_ia)
-        r = (uint32_t)(m->ia.get_channel_volume(m->ext, (int32_t)(a - ATTRIB_VOL_CHAN)) * 100.0 + 0.5);
+    else if (a >= ATTRIB_VOL_CHAN && a < ATTRIB_VOL_INST && m->has_ia) {
+        int ch = (int32_t)(a - ATTRIB_VOL_CHAN);
+        int channel_count = (int)openmpt_module_get_num_channels(m->mod);
+        if (ch >= 0 && ch < channel_count)
+            r = (uint32_t)(m->ia.get_channel_volume(m->ext, ch) * 100.0 + 0.5);
+        else
+            rt_log("[basschan] ignored get: handle=%05x channel=%d channels=%d\\n", (unsigned)ARG(0), ch, channel_count);
+    }
     rt_audio_unlock();
     RET(2, r);
 }
@@ -717,16 +723,19 @@ HLE(BASS_MusicSetAttribute)
         else if (a == ATTRIB_VOL_GLOBAL) m->ia.set_global_volume(m->ext, (double)v / 64.0);
         else if (a >= ATTRIB_VOL_CHAN && a < ATTRIB_VOL_INST) {
             int ch = (int)(a - ATTRIB_VOL_CHAN);
+            int channel_count = (int)openmpt_module_get_num_channels(m->mod);
             double cv = (double)(v > 100 ? 100 : v) / 100.0;
-            /* Repeated identical channel-volume writes do not need another libopenmpt call.
-             * The decoder re-applies cached values after order/row changes and seeks. */
-            if (ch >= 64 || m->chan_vol[ch] < 0.f || fabs((double)m->chan_vol[ch] - cv) > 1e-4) {
+            if (ch < 0 || ch >= channel_count || ch >= 64) {
+                static unsigned invalid_channel_logs;
+                if (invalid_channel_logs++ < 32)
+                    rt_log("[basschan] ignored set: handle=%05x channel=%d channels=%d value=%u\\n",
+                           (unsigned)ARG(0), ch, channel_count, (unsigned)v);
+            } else if (m->chan_vol[ch] < 0.f || fabs((double)m->chan_vol[ch] - cv) > 1e-4) {
+                /* Only valid tracker channels may reach libopenmpt. */
                 m->ia.set_channel_volume(m->ext, ch, cv);
-                if (ch < 64) {
-                    if (m->chan_vol[ch] < 0.f && m->chan_vol_count < 64)
-                        m->chan_vol_list[m->chan_vol_count++] = (uint8_t)ch;
-                    m->chan_vol[ch] = (float)cv;
-                }
+                if (m->chan_vol[ch] < 0.f && m->chan_vol_count < 64)
+                    m->chan_vol_list[m->chan_vol_count++] = (uint8_t)ch;
+                m->chan_vol[ch] = (float)cv;
             }
         }
     }
