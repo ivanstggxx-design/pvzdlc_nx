@@ -126,19 +126,14 @@ typedef struct {
     atomic_uint pending_position;
     atomic_int pending_seek;
     /* Channel volumes only need rechecking when libopenmpt changes rows or we seek. */
-    int chan_vol_order, chan_vol_row, chan_vol_valid;
     RtVoice *voice;
 } Music;
 
 static void music_keep_channel_volumes(Music *m)
 {
     if (!m->has_ia) return;
-    int order = openmpt_module_get_current_order(m->mod);
-    int row = openmpt_module_get_current_row(m->mod);
-    if (m->chan_vol_valid && order == m->chan_vol_order && row == m->chan_vol_row) return;
-    m->chan_vol_order = order;
-    m->chan_vol_row = row;
-    m->chan_vol_valid = 1;
+    /* Match the original DLC: restore explicitly configured tracker channel
+     * volumes on every small decode block, not only when the row changes. */
     for (int i = 0; i < m->chan_vol_count; i++) {
         int ch = m->chan_vol_list[i];
         if (fabs(m->ia.get_channel_volume(m->ext, ch) - (double)m->chan_vol[ch]) > 1e-4)
@@ -168,7 +163,6 @@ static int music_decode(void *ud, int16_t *out, int frames)
             m->set_order = m->set_row = -1;
         }
         m->played = 0;
-        m->chan_vol_valid = 0; /* A seek can reset libopenmpt's channel volumes. */
         if (m->voice) m->voice->finished = 0;
     }
     int done = 0;
@@ -187,7 +181,6 @@ static int music_rewind(void *ud)
 {
     Music *m = ud;
     openmpt_module_set_position_order_row(m->mod, 0, 0);
-    m->chan_vol_valid = 0;
     return 1;
 }
 static void music_free(void *ud)
