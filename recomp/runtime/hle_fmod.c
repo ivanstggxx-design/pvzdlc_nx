@@ -734,8 +734,17 @@ static RtVoice *fmod_music_voice[FMUSIC_HANDLES];
 static int fmod_music_decode(void *ud, int16_t *out, int frames)
 {
     FmodMusic *m = (FmodMusic *)ud;
-    return (int)openmpt_module_read_interleaved_stereo(m->mod, RT_AUDIO_RATE,
-                                                       (size_t)frames, out);
+    int done = 0;
+    /* Match the upstream BASS/libopenmpt decode granularity. Smaller reads
+     * keep tracker decoding bounded within each mixer pass. */
+    while (done < frames) {
+        int n = frames - done < 64 ? frames - done : 64;
+        int got = (int)openmpt_module_read_interleaved_stereo(
+            m->mod, RT_AUDIO_RATE, (size_t)n, out + 2 * done);
+        done += got;
+        if (got < n) break;
+    }
+    return done;
 }
 
 static int fmod_music_rewind(void *ud)
