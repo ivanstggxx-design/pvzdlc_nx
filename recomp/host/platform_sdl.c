@@ -543,7 +543,7 @@ static void write_png(const char *path, const uint8_t *px, int w, int h, int pit
 /* ---- audio: the mixer runs ahead of SDL in a small lock-free PCM ring ---- */
 #define AUDIO_RING_FRAMES 8192u
 #define AUDIO_MIX_CHUNK 256
-#define AUDIO_RING_TARGET 4096u
+#define AUDIO_RING_TARGET 6144u
 static int16_t audio_ring[AUDIO_RING_FRAMES * 2];
 static atomic_uint audio_ring_read;
 static atomic_uint audio_ring_write;
