@@ -109,6 +109,7 @@ typedef struct {
     /* Only channels explicitly selected by the game need checking after a row change. */
     uint8_t chan_vol_list[64];
     int chan_vol_count;
+    int chan_vol_check_order, chan_vol_check_row;
     /* where the playing row began (module seconds), and the one before: BASS's GetOrderPosition gives the row times
      * PSCALER plus the part of the row already played; Lawn's Music compares the drums / hi-hats copies with the main
      * copy by it every frame and nudges their BPM. Whole rows only, they read a row ahead or behind and swung 181 /
@@ -163,12 +164,19 @@ static int music_decode(void *ud, int16_t *out, int frames)
             m->set_order = m->set_row = -1;
         }
         m->played = 0;
+        m->chan_vol_check_order = m->chan_vol_check_row = -1;
         if (m->voice) m->voice->finished = 0;
     }
     int done = 0;
     while (done < frames) {
         int n = frames - done < 64 ? frames - done : 64;
-        music_keep_channel_volumes(m);
+        int order = openmpt_module_get_current_order(m->mod);
+        int row = openmpt_module_get_current_row(m->mod);
+        if (order != m->chan_vol_check_order || row != m->chan_vol_check_row) {
+            music_keep_channel_volumes(m);
+            m->chan_vol_check_order = order;
+            m->chan_vol_check_row = row;
+        }
         int got = (int)openmpt_module_read_interleaved_stereo(m->mod, RT_AUDIO_RATE, (size_t)n, out + 2 * done);
         music_note_row(m);
         done += got;
@@ -181,6 +189,7 @@ static int music_rewind(void *ud)
 {
     Music *m = ud;
     openmpt_module_set_position_order_row(m->mod, 0, 0);
+    m->chan_vol_check_order = m->chan_vol_check_row = -1;
     return 1;
 }
 static void music_free(void *ud)
@@ -608,6 +617,7 @@ HLE(BASS_MusicLoad)
     for (int ch = 0; ch < 64; ch++) m->chan_vol[ch] = -1.f; /* (not set by the game: the module's own) */
     m->ext = ext;
     m->mod = openmpt_module_ext_get_module(ext);
+    m->chan_vol_check_order = m->chan_vol_check_row = -1;
     atomic_init(&m->pending_position, 0);
     atomic_init(&m->pending_seek, 0);
     m->has_ia = openmpt_module_ext_get_interface(ext, LIBOPENMPT_EXT_C_INTERFACE_INTERACTIVE, &m->ia, sizeof m->ia);
